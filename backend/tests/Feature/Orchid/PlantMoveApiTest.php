@@ -9,6 +9,7 @@ use App\Infrastructure\Models\User;
 use App\Infrastructure\Models\Zone;
 use Database\Factories\UserFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
@@ -26,6 +27,7 @@ class PlantMoveApiTest extends TestCase
     {
         parent::setUp();
         Route::post('/test/orchid/plants/{plantId}/moves', [MoveController::class, 'store'])->middleware('auth:sanctum');
+        $this->travelTo(Carbon::parse('2026-11-24 03:00:00', 'UTC'));
         $this->owner = UserFactory::new()->create();
         $this->zone = $this->zoneFor($this->owner);
         $this->plant = Plant::query()->create([
@@ -57,17 +59,54 @@ class PlantMoveApiTest extends TestCase
     public function test_move_saves_history_time_and_current_location(): void
     {
         $destination = $this->zoneFor($this->owner);
-        $data = ['zone_id' => $destination->id, 'moved_at' => '2026-11-23 10:10:00'];
+        $data = ['zone_id' => $destination->id, 'moved_at' => '2026-11-24 13:10:00'];
 
         $this->postJson($this->endpoint(), $data)->assertCreated();
         $this->assertDatabaseHas('moves', ['plant_id' => $this->plant->id] + $data);
         $this->assertSame($destination->id, $this->plant->refresh()->zone_id);
     }
 
+    public function test_move_before_registration_is_recorded_without_changing_location(): void
+    {
+        $destination = $this->zoneFor($this->owner);
+        $data = ['zone_id' => $destination->getKey(), 'moved_at' => '2026-11-20 09:00:00'];
+
+        $this->postJson($this->endpoint(), $data)->assertCreated();
+        $this->assertDatabaseHas('moves', ['plant_id' => $this->plant->getKey()] + $data);
+        $this->assertSame($this->zone->getKey(), $this->plant->refresh()->getAttribute('zone_id'));
+    }
+
+    public function test_move_at_registration_time_updates_current_location(): void
+    {
+        $destination = $this->zoneFor($this->owner);
+        $data = ['zone_id' => $destination->getKey(), 'moved_at' => '2026-11-24 12:00:00'];
+
+        $this->postJson($this->endpoint(), $data)->assertCreated();
+        $this->assertDatabaseHas('moves', ['plant_id' => $this->plant->getKey()] + $data);
+        $this->assertSame($destination->getKey(), $this->plant->refresh()->getAttribute('zone_id'));
+    }
+
+    public function test_move_times_are_compared_in_japan_time_across_the_utc_date_boundary(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-23 23:30:00', 'UTC'));
+        $this->plant = $this->plant->replicate();
+        $this->plant->saveOrFail();
+        $before = ['zone_id' => $this->zoneFor($this->owner)->getKey(), 'moved_at' => '2026-11-24 08:00:00'];
+        $after = ['zone_id' => $this->zoneFor($this->owner)->getKey(), 'moved_at' => '2026-11-24 09:00:00'];
+
+        $this->postJson($this->endpoint(), $before)->assertCreated();
+        $this->assertDatabaseHas('moves', ['plant_id' => $this->plant->getKey()] + $before);
+        $this->assertSame($this->zone->getKey(), $this->plant->refresh()->getAttribute('zone_id'));
+
+        $this->postJson($this->endpoint(), $after)->assertCreated();
+        $this->assertDatabaseHas('moves', ['plant_id' => $this->plant->getKey()] + $after);
+        $this->assertSame($after['zone_id'], $this->plant->refresh()->getAttribute('zone_id'));
+    }
+
     public function test_backdated_move_is_recorded_without_replacing_the_latest_location(): void
     {
-        $latest = ['zone_id' => $this->zoneFor($this->owner)->getKey(), 'moved_at' => '2026-11-23 10:00:00'];
-        $earlier = ['zone_id' => $this->zoneFor($this->owner)->getKey(), 'moved_at' => '2026-11-20 09:00:00'];
+        $latest = ['zone_id' => $this->zoneFor($this->owner)->getKey(), 'moved_at' => '2026-11-24 13:00:00'];
+        $earlier = ['zone_id' => $this->zoneFor($this->owner)->getKey(), 'moved_at' => '2026-11-24 12:30:00'];
 
         $this->postJson($this->endpoint(), $latest)->assertCreated();
         $this->postJson($this->endpoint(), $earlier)->assertCreated();
@@ -79,7 +118,7 @@ class PlantMoveApiTest extends TestCase
 
     public function test_last_registered_move_wins_when_times_are_equal(): void
     {
-        $time = ['moved_at' => '2026-11-23 10:00:00'];
+        $time = ['moved_at' => '2026-11-24 13:00:00'];
         $first = $this->zoneFor($this->owner);
         $second = $this->zoneFor($this->owner);
 
@@ -94,8 +133,8 @@ class PlantMoveApiTest extends TestCase
     {
         $firstZone = $this->zoneFor($this->owner)->getKey();
         $secondZone = $this->zoneFor($this->owner)->getKey();
-        $first = ['zone_id' => $firstZone, 'moved_at' => '2026-11-23 10:00:00'];
-        $later = ['zone_id' => $firstZone, 'moved_at' => '2026-11-23 11:00:00'];
+        $first = ['zone_id' => $firstZone, 'moved_at' => '2026-11-24 13:00:00'];
+        $later = ['zone_id' => $firstZone, 'moved_at' => '2026-11-24 14:00:00'];
         $otherDestination = ['zone_id' => $secondZone, 'moved_at' => $later['moved_at']];
         $plantId = $this->plant->getKey();
 
@@ -118,7 +157,7 @@ class PlantMoveApiTest extends TestCase
         $otherPlant = Plant::query()->create([
             'user_id' => $other->id, 'zone_id' => $otherZone->id, 'name' => '蘭', 'category' => 'unidentified',
         ]);
-        $time = ['moved_at' => '2026-11-23 10:10:00'];
+        $time = ['moved_at' => '2026-11-24 13:10:00'];
         $this->postJson($this->endpoint($otherPlant->id), ['zone_id' => $this->zone->id] + $time)->assertNotFound();
         $this->postJson($this->endpoint(), ['zone_id' => $otherZone->id] + $time)->assertNotFound();
         $this->postJson($this->endpoint(), ['zone_id' => 999999] + $time)->assertNotFound();
@@ -131,7 +170,7 @@ class PlantMoveApiTest extends TestCase
         Plant::updated(static fn () => throw new \RuntimeException('Simulated location update failure'));
 
         $this->postJson($this->endpoint(), [
-            'zone_id' => $destination->id, 'moved_at' => '2026-11-23 10:10:00',
+            'zone_id' => $destination->id, 'moved_at' => '2026-11-24 13:10:00',
         ])->assertInternalServerError();
 
         $this->assertDatabaseEmpty('moves');

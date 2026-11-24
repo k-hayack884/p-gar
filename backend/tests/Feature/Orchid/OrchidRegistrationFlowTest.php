@@ -32,6 +32,7 @@ class OrchidRegistrationFlowTest extends TestCase
 
     public function test_registration_through_identification_preserves_the_plant_and_its_history(): void
     {
+        $this->travelTo(Carbon::parse('2026-11-23 00:00:00', 'UTC'));
         $disk = Storage::fake('local');
         $owner = UserFactory::new()->createOne();
         $this->login($owner);
