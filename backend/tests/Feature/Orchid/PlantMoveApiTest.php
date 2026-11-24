@@ -90,6 +90,27 @@ class PlantMoveApiTest extends TestCase
         $this->assertSame($second->getKey(), $this->plant->refresh()->getAttribute('zone_id'));
     }
 
+    public function test_duplicate_move_does_not_change_history_or_current_location(): void
+    {
+        $firstZone = $this->zoneFor($this->owner)->getKey();
+        $secondZone = $this->zoneFor($this->owner)->getKey();
+        $first = ['zone_id' => $firstZone, 'moved_at' => '2026-11-23 10:00:00'];
+        $later = ['zone_id' => $firstZone, 'moved_at' => '2026-11-23 11:00:00'];
+        $otherDestination = ['zone_id' => $secondZone, 'moved_at' => $later['moved_at']];
+        $plantId = $this->plant->getKey();
+
+        $this->postJson($this->endpoint(), $first)->assertCreated();
+        $this->postJson($this->endpoint(), $later)->assertCreated();
+        $this->postJson($this->endpoint(), $otherDestination)->assertCreated();
+        $this->postJson($this->endpoint(), $later)->assertConflict();
+
+        $this->assertDatabaseCount('moves', 3);
+        $this->assertDatabaseHas('moves', ['plant_id' => $plantId] + $first);
+        $this->assertDatabaseHas('moves', ['plant_id' => $plantId] + $later);
+        $this->assertDatabaseHas('moves', ['plant_id' => $plantId] + $otherDestination);
+        $this->assertSame($secondZone, $this->plant->refresh()->getAttribute('zone_id'));
+    }
+
     public function test_move_rejects_another_users_plant_or_zone_and_a_missing_zone(): void
     {
         $other = UserFactory::new()->create();

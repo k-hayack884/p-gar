@@ -34,6 +34,14 @@ final class ZoneEloquentRepository implements ZoneRepositoryInterface
         ])->toArray();
     }
 
+    public function existsOrchidZoneInScope(UserId $userId, int $zoneId): bool
+    {
+        return $this->scopeByOwnUser(Zone::query(), $userId)
+            ->whereKey($zoneId)
+            ->where('cultivation_type', Zone::ORCHID_CULTIVATION_TYPE)
+            ->exists();
+    }
+
     public function existsInScope(UserId $userId, int $zoneId): bool
     {
         return $this->scopeByOwnUser(Zone::query(), $userId)

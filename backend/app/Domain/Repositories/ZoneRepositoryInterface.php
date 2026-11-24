@@ -17,5 +17,7 @@ interface ZoneRepositoryInterface
         ?string $windExposure,
     ): array;
 
+    public function existsOrchidZoneInScope(UserId $userId, int $zoneId): bool;
+
     public function existsInScope(UserId $userId, int $zoneId): bool;
 }

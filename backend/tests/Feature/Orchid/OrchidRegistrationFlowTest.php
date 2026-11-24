@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Orchid;
 
+use App\Infrastructure\Models\Plant;
 use App\Infrastructure\Models\Site;
 use App\Infrastructure\Models\User;
+use App\Infrastructure\Models\Zone;
 use Database\Factories\UserFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -117,6 +119,60 @@ class OrchidRegistrationFlowTest extends TestCase
             'zone_id' => $zone, 'moved_at' => '2026-11-23 10:00:00',
         ])->assertNotFound();
 
+        $this->assertDatabaseEmpty('moves');
+        $this->assertDatabaseEmpty('observations');
+        $this->assertDatabaseEmpty('photos');
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    public function test_non_orchid_zone_is_rejected_for_registration_and_move(): void
+    {
+        $owner = UserFactory::new()->createOne();
+        $this->actingAs($owner);
+        $site = Site::query()->create(['user_id' => $owner->getKey(), 'name' => '自宅']);
+        $orchidZone = $this->createZone($site, '窓辺');
+        $gardenZone = Zone::query()->create([
+            'user_id' => $owner->getKey(),
+            'site_id' => $site->getKey(),
+            'name' => '家庭菜園',
+            'cultivation_type' => 'vegetable',
+        ])->getKey();
+        $plantId = $this->postJson(self::API.'/plants', ['zone_id' => $orchidZone, 'name' => '蘭'])
+            ->assertCreated()->json('id');
+
+        $this->postJson(self::API.'/plants', ['zone_id' => $gardenZone, 'name' => '別の蘭'])
+            ->assertNotFound();
+        $this->postJson(self::API.'/plants/'.$plantId.'/moves', [
+            'zone_id' => $gardenZone,
+            'moved_at' => '2026-11-23 10:00:00',
+        ])->assertNotFound();
+
+        $this->assertDatabaseCount('plants', 1);
+        $this->assertDatabaseHas('plants', ['id' => $plantId, 'zone_id' => $orchidZone]);
+        $this->assertDatabaseEmpty('moves');
+    }
+
+    public function test_garden_plant_cannot_be_used_by_orchid_endpoints(): void
+    {
+        Storage::fake('local');
+        $owner = UserFactory::new()->createOne();
+        $this->actingAs($owner);
+        $site = Site::query()->create(['user_id' => $owner->getKey(), 'name' => '自宅']);
+        $zone = $this->createZone($site, '窓辺');
+        $plant = Plant::query()->create([
+            'user_id' => $owner->getKey(), 'zone_id' => $zone, 'name' => 'トマト', 'category' => 'tomato',
+        ]);
+        $url = self::API.'/plants/'.$plant->getKey();
+
+        $this->postJson($url.'/moves', ['zone_id' => $zone, 'moved_at' => '2026-11-23 10:00:00'])
+            ->assertNotFound();
+        $this->postJson($url.'/observations', ['observed_at' => '2026-11-23 10:15:00', 'new_growth' => '新芽'])
+            ->assertNotFound();
+        $this->post($url.'/photos', $this->photo(), ['Accept' => 'application/json'])
+            ->assertNotFound();
+        $this->patchJson($url.'/identity', ['category' => 'vanda'])->assertNotFound();
+
+        $this->assertDatabaseHas('plants', ['id' => $plant->getKey(), 'category' => 'tomato']);
         $this->assertDatabaseEmpty('moves');
         $this->assertDatabaseEmpty('observations');
         $this->assertDatabaseEmpty('photos');

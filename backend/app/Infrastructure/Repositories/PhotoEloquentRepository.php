@@ -19,7 +19,7 @@ final class PhotoEloquentRepository
     public function create(UserId $userId, MorphTarget $target, string $subject, string $takenAt, string $path): array
     {
         return DB::transaction(function () use ($userId, $target, $subject, $takenAt, $path): array {
-            $plant = $this->scopeByOwnUser(Plant::query(), $userId)
+            $plant = $this->scopeByOwnUser(Plant::orchidQuery(), $userId)
                 ->whereKey($target->id)->lockForUpdate()->first();
             if ($plant === null) {
                 throw new NotFoundInScopeException;

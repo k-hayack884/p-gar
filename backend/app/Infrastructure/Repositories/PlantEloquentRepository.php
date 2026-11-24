@@ -35,7 +35,7 @@ final class PlantEloquentRepository implements PlantRepositoryInterface
     public function updateOrchidIdentity(UserId $userId, int $plantId, array $attributes): ?array
     {
         return DB::transaction(function () use ($userId, $plantId, $attributes): ?array {
-            $plant = $this->scopeByOwnUser(Plant::query(), $userId)->whereKey($plantId)->lockForUpdate()->first();
+            $plant = $this->scopeByOwnUser(Plant::orchidQuery(), $userId)->whereKey($plantId)->lockForUpdate()->first();
             if ($plant === null) {
                 return null;
             }
@@ -49,7 +49,7 @@ final class PlantEloquentRepository implements PlantRepositoryInterface
 
     public function searchOrchidPlants(UserId $userId, string $name): array
     {
-        return $this->scopeByOwnUser(Plant::query(), $userId)
+        return $this->scopeByOwnUser(Plant::orchidQuery(), $userId)
             ->whereExists(static function (Builder $query) use ($name): void {
                 $query->selectRaw('1')->from('plant_search_names')
                     ->whereColumn('plant_search_names.plant_id', 'plants.id')

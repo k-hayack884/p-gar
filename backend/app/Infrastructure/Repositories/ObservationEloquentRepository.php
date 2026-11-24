@@ -17,7 +17,7 @@ final class ObservationEloquentRepository
     public function create(UserId $userId, int $plantId, array $attributes): array
     {
         return DB::transaction(function () use ($userId, $plantId, $attributes): array {
-            $plant = $this->scopeByOwnUser(Plant::query(), $userId)
+            $plant = $this->scopeByOwnUser(Plant::orchidQuery(), $userId)
                 ->whereKey($plantId)->lockForUpdate()->first();
             if ($plant === null) {
                 throw new NotFoundInScopeException;

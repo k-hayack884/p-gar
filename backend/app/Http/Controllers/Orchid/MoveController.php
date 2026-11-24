@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Orchid;
 
 use App\Application\UseCases\Orchid\RecordMoveUseCase;
+use App\Domain\Exceptions\DuplicateMoveException;
 use App\Domain\Exceptions\NotFoundInScopeException;
 use App\Domain\ValueObjects\UserId;
 use App\Http\Controllers\Controller;
@@ -21,6 +22,8 @@ class MoveController extends Controller
 
         try {
             $record = $this->record->execute(new UserId((int) $user->getAuthIdentifier()), $plantId, $request->validated());
+        } catch (DuplicateMoveException) {
+            abort(409, 'This move has already been recorded.');
         } catch (NotFoundInScopeException) {
             abort(404);
         }

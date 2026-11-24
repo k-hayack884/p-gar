@@ -55,7 +55,7 @@ class ZoneApiTest extends TestCase
             'user_id' => $this->owner->id,
             'site_id' => $this->site->id,
             'name' => '窓辺',
-            'cultivation_type' => Zone::ORCHID_CULTIVATION_TYPE,
+            'cultivation_type' => 'cultivation_type',
         ] + $environment);
     }
 

@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Zone extends Model
 {
-    public const ORCHID_CULTIVATION_TYPE = 'orchid';
+    public const ORCHID_CULTIVATION_TYPE = 'cultivation_type';
 
     protected $guarded = [];
 

@@ -2,6 +2,7 @@
 
 namespace App\Infrastructure\Repositories;
 
+use App\Domain\Exceptions\DuplicateMoveException;
 use App\Domain\Exceptions\NotFoundInScopeException;
 use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Models\Move;
@@ -18,16 +19,25 @@ final class MoveEloquentRepository
     public function create(UserId $userId, int $plantId, array $attributes): array
     {
         return DB::transaction(function () use ($userId, $plantId, $attributes): array {
-            $plant = $this->scopeByOwnUser(Plant::query(), $userId)
+            $plant = $this->scopeByOwnUser(Plant::orchidQuery(), $userId)
                 ->whereKey($plantId)->lockForUpdate()->first();
             if ($plant === null) {
                 throw new NotFoundInScopeException;
             }
 
             $zone = Zone::query()->where('user_id', $userId->value)
-                ->whereKey($attributes['zone_id'])->lockForUpdate()->first();
+                ->whereKey($attributes['zone_id'])
+                ->where('cultivation_type', Zone::ORCHID_CULTIVATION_TYPE)->lockForUpdate()->first();
             if ($zone === null) {
                 throw new NotFoundInScopeException;
+            }
+
+            $duplicate = Move::query()->where('plant_id', $plantId)
+                ->where('zone_id', $attributes['zone_id'])
+                ->where('moved_at', $attributes['moved_at'])
+                ->lockForUpdate()->first(['id']);
+            if ($duplicate !== null) {
+                throw new DuplicateMoveException;
             }
 
             $record = new Move(['plant_id' => $plantId] + $attributes);

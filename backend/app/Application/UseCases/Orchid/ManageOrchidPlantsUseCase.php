@@ -21,7 +21,7 @@ final readonly class ManageOrchidPlantsUseCase
      */
     public function create(UserId $userId, int $zoneId, array $data): array
     {
-        if (! $this->zones->existsInScope($userId, $zoneId)) {
+        if (! $this->zones->existsOrchidZoneInScope($userId, $zoneId)) {
             throw new NotFoundInScopeException('Zone was not found in the current user scope.');
         }
 
