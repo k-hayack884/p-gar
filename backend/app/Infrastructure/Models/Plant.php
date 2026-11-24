@@ -10,4 +10,12 @@ class Plant extends Model
     use SoftDeletes;
 
     protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return [
+            'mixed_media' => 'array',
+            'aliases' => 'array',
+        ];
+    }
 }
