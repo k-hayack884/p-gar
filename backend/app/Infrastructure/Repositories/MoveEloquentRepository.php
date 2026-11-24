@@ -1,0 +1,46 @@
+<?php
+
+namespace App\Infrastructure\Repositories;
+
+use App\Domain\Exceptions\NotFoundInScopeException;
+use App\Domain\ValueObjects\UserId;
+use App\Infrastructure\Models\Move;
+use App\Infrastructure\Models\Plant;
+use App\Infrastructure\Models\Zone;
+use App\Infrastructure\Repositories\Concerns\ScopesByOwnUser;
+use Illuminate\Support\Facades\DB;
+
+final class MoveEloquentRepository
+{
+    /** @use ScopesByOwnUser<Plant> */
+    use ScopesByOwnUser;
+
+    public function create(UserId $userId, int $plantId, array $attributes): array
+    {
+        return DB::transaction(function () use ($userId, $plantId, $attributes): array {
+            $plant = $this->scopeByOwnUser(Plant::query(), $userId)
+                ->whereKey($plantId)->lockForUpdate()->first();
+            if ($plant === null) {
+                throw new NotFoundInScopeException;
+            }
+
+            $zone = Zone::query()->where('user_id', $userId->value)
+                ->whereKey($attributes['zone_id'])->lockForUpdate()->first();
+            if ($zone === null) {
+                throw new NotFoundInScopeException;
+            }
+
+            $record = new Move(['plant_id' => $plantId] + $attributes);
+            if (! $record->save()) {
+                throw new \RuntimeException('The plant record could not be saved.');
+            }
+
+            $plant->zone_id = $zone->getKey();
+            if (! $plant->save()) {
+                throw new \RuntimeException('The current plant location could not be saved.');
+            }
+
+            return $record->toArray();
+        });
+    }
+}
