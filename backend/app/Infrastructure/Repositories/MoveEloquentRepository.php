@@ -35,7 +35,9 @@ final class MoveEloquentRepository
                 throw new \RuntimeException('The plant record could not be saved.');
             }
 
-            $plant->zone_id = $zone->getKey();
+            $latestMove = Move::query()->where('plant_id', $plantId)
+                ->orderByDesc('moved_at')->orderByDesc('id')->lockForUpdate()->firstOrFail();
+            $plant->zone_id = $latestMove->zone_id;
             if (! $plant->save()) {
                 throw new \RuntimeException('The current plant location could not be saved.');
             }

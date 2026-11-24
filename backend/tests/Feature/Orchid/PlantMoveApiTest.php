@@ -64,6 +64,32 @@ class PlantMoveApiTest extends TestCase
         $this->assertSame($destination->id, $this->plant->refresh()->zone_id);
     }
 
+    public function test_backdated_move_is_recorded_without_replacing_the_latest_location(): void
+    {
+        $latest = ['zone_id' => $this->zoneFor($this->owner)->getKey(), 'moved_at' => '2026-11-23 10:00:00'];
+        $earlier = ['zone_id' => $this->zoneFor($this->owner)->getKey(), 'moved_at' => '2026-11-20 09:00:00'];
+
+        $this->postJson($this->endpoint(), $latest)->assertCreated();
+        $this->postJson($this->endpoint(), $earlier)->assertCreated();
+
+        $this->assertDatabaseHas('moves', ['plant_id' => $this->plant->getKey()] + $latest);
+        $this->assertDatabaseHas('moves', ['plant_id' => $this->plant->getKey()] + $earlier);
+        $this->assertSame($latest['zone_id'], $this->plant->refresh()->getAttribute('zone_id'));
+    }
+
+    public function test_last_registered_move_wins_when_times_are_equal(): void
+    {
+        $time = ['moved_at' => '2026-11-23 10:00:00'];
+        $first = $this->zoneFor($this->owner);
+        $second = $this->zoneFor($this->owner);
+
+        $this->postJson($this->endpoint(), ['zone_id' => $first->getKey()] + $time)->assertCreated();
+        $this->postJson($this->endpoint(), ['zone_id' => $second->getKey()] + $time)->assertCreated();
+
+        $this->assertDatabaseCount('moves', 2);
+        $this->assertSame($second->getKey(), $this->plant->refresh()->getAttribute('zone_id'));
+    }
+
     public function test_move_rejects_another_users_plant_or_zone_and_a_missing_zone(): void
     {
         $other = UserFactory::new()->create();

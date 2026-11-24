@@ -98,6 +98,27 @@ class PlantApiTest extends TestCase
         $this->assertDatabaseHas('work_logs', $log);
     }
 
+    public function test_identification_replaces_the_previous_search_name(): void
+    {
+        $previousName = 'Dendrobium moniliforme';
+        $newName = 'Dendrobium nobile';
+        $id = $this->actingAs($this->owner)
+            ->postJson(self::ENDPOINT, $this->payload() + ['scientific_name' => $previousName])
+            ->assertCreated()->json('id');
+        $this->getJson(self::ENDPOINT.'?q='.rawurlencode($previousName))
+            ->assertOk()->assertJsonCount(1)->assertJsonPath('0.id', $id);
+
+        $this->patchJson(self::ENDPOINT.'/'.$id.'/identity', [
+            'category' => 'dendrobium_nobile',
+            'scientific_name' => $newName,
+        ])->assertOk();
+
+        $this->getJson(self::ENDPOINT.'?q='.rawurlencode($previousName))
+            ->assertOk()->assertExactJson([]);
+        $this->getJson(self::ENDPOINT.'?q='.rawurlencode($newName))
+            ->assertOk()->assertJsonCount(1)->assertJsonPath('0.id', $id);
+    }
+
     public function test_it_accepts_all_categories_and_preserves_free_entries(): void
     {
         $this->actingAs($this->owner);

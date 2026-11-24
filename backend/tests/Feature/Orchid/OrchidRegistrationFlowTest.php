@@ -7,6 +7,7 @@ use App\Infrastructure\Models\User;
 use Database\Factories\UserFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -64,6 +65,27 @@ class OrchidRegistrationFlowTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->getJson('/api/auth/me')->assertUnauthorized();
         $this->getJson(self::API.'/plants?q=Dendrobium')->assertUnauthorized();
+    }
+
+    public function test_photo_date_uses_today_in_japan(): void
+    {
+        Storage::fake('local');
+        $owner = UserFactory::new()->createOne();
+        $this->actingAs($owner);
+        $site = Site::query()->create(['user_id' => $owner->getKey(), 'name' => '自宅']);
+        $zone = $this->createZone($site, '窓辺');
+        $plant = $this->postJson(self::API.'/plants', ['zone_id' => $zone, 'name' => '蘭'])
+            ->assertCreated()->json('id');
+        $url = self::API.'/plants/'.$plant.'/photos';
+
+        $this->travelTo(Carbon::parse('2026-11-25 00:30', 'Asia/Tokyo'), function () use ($url): void {
+            $this->post($url, ['taken_at' => '2026-11-25'] + $this->photo(), ['Accept' => 'application/json'])
+                ->assertCreated();
+            $this->post($url, ['taken_at' => '2026-11-26'] + $this->photo(), ['Accept' => 'application/json'])
+                ->assertUnprocessable()->assertJsonValidationErrors('taken_at');
+        });
+
+        $this->assertDatabaseCount('photos', 1);
     }
 
     public function test_another_owner_cannot_use_the_site_zone_or_plant(): void

@@ -11,6 +11,7 @@ use App\Infrastructure\Models\Zone;
 use Database\Factories\UserFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class ObservationApiTest extends TestCase
@@ -84,12 +85,23 @@ class ObservationApiTest extends TestCase
         $this->assertDatabaseEmpty('observations');
     }
 
-    public function test_observation_limits_details_to_500_characters(): void
+    public static function observationDetails(): array
+    {
+        return [
+            'pot dryness' => ['pot_dryness'],
+            'new growth' => ['new_growth'],
+            'flowering' => ['flowering'],
+            'medium degradation' => ['medium_degradation'],
+        ];
+    }
+
+    #[DataProvider('observationDetails')]
+    public function test_observation_limits_details_to_500_characters(string $field): void
     {
         $time = ['observed_at' => '2026-11-23 10:15:00'];
-        $this->postJson($this->endpoint(), $time + ['flowering' => str_repeat('蘭', 500)])->assertCreated();
-        $this->postJson($this->endpoint(), $time + ['flowering' => str_repeat('蘭', 501)])
-            ->assertUnprocessable()->assertJsonValidationErrors('flowering');
+        $this->postJson($this->endpoint(), $time + [$field => str_repeat('蘭', 500)])->assertCreated();
+        $this->postJson($this->endpoint(), $time + [$field => str_repeat('蘭', 501)])
+            ->assertUnprocessable()->assertJsonValidationErrors($field);
         $this->assertDatabaseCount('observations', 1);
     }
 
