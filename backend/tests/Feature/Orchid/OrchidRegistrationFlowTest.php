@@ -1,0 +1,127 @@
+<?php
+
+namespace Tests\Feature\Orchid;
+
+use App\Infrastructure\Models\Site;
+use App\Infrastructure\Models\User;
+use Database\Factories\UserFactory;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class OrchidRegistrationFlowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const API = '/api/orchid';
+
+    public function test_every_orchid_route_requires_authentication(): void
+    {
+        $this->postJson(self::API.'/zones')->assertUnauthorized();
+        $this->postJson(self::API.'/plants')->assertUnauthorized();
+        $this->getJson(self::API.'/plants?q=orchid')->assertUnauthorized();
+        $this->patchJson(self::API.'/plants/1/identity')->assertUnauthorized();
+        $this->postJson(self::API.'/plants/1/moves')->assertUnauthorized();
+        $this->postJson(self::API.'/plants/1/observations')->assertUnauthorized();
+        $this->postJson(self::API.'/plants/1/photos')->assertUnauthorized();
+    }
+
+    public function test_registration_through_identification_preserves_the_plant_and_its_history(): void
+    {
+        $disk = Storage::fake('local');
+        $owner = UserFactory::new()->createOne();
+        $this->login($owner);
+        $site = Site::query()->create(['user_id' => $owner->getKey(), 'name' => '自宅']);
+        $zone = $this->createZone($site, '窓辺');
+        $destination = $this->createZone($site, '棚');
+
+        $plant = $this->postJson(self::API.'/plants', ['zone_id' => $zone, 'name' => '購入時の蘭'])
+            ->assertCreated()->assertJsonPath('category', 'unidentified')->json('id');
+        $url = self::API.'/plants/'.$plant;
+        $move = ['zone_id' => $destination, 'moved_at' => '2026-11-23 10:00:00'];
+        $observation = ['observed_at' => '2026-11-23 10:15:00', 'new_growth' => '新根'];
+        $this->postJson($url.'/moves', $move)->assertCreated();
+        $this->postJson($url.'/observations', $observation)->assertCreated();
+        $path = $this->post($url.'/photos', $this->photo(), ['Accept' => 'application/json'])
+            ->assertCreated()->assertJsonPath('imageable_type', 'plant')->json('path');
+
+        $this->patchJson($url.'/identity', ['category' => 'dendrobium_nobile', 'scientific_name' => 'Dendrobium nobile'])
+            ->assertOk()->assertJsonPath('id', $plant)->assertJsonPath('category', 'dendrobium_nobile');
+        $this->getJson(self::API.'/plants?q=Dendrobium%20nobile')
+            ->assertOk()->assertJsonCount(1)->assertJsonPath('0.id', $plant);
+
+        $this->assertDatabaseCount('plants', 1);
+        $this->assertDatabaseHas('plants', ['id' => $plant, 'user_id' => $owner->getKey(), 'zone_id' => $destination]);
+        $this->assertDatabaseHas('moves', ['plant_id' => $plant] + $move);
+        $this->assertDatabaseHas('observations', ['plant_id' => $plant] + $observation);
+        $this->assertDatabaseHas('photos', [
+            'user_id' => $owner->getKey(), 'imageable_type' => 'plant', 'imageable_id' => $plant, 'path' => $path,
+        ]);
+        $this->assertTrue($disk->exists($path));
+
+        $this->postJson('/api/auth/logout')->assertNoContent();
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/auth/me')->assertUnauthorized();
+        $this->getJson(self::API.'/plants?q=Dendrobium')->assertUnauthorized();
+    }
+
+    public function test_another_owner_cannot_use_the_site_zone_or_plant(): void
+    {
+        Storage::fake('local');
+        $owner = UserFactory::new()->createOne();
+        $other = UserFactory::new()->createOne();
+        $site = Site::query()->create(['user_id' => $owner->getKey(), 'name' => '自宅']);
+        $this->actingAs($owner);
+        $zone = $this->createZone($site, '窓辺');
+        $plant = $this->postJson(self::API.'/plants', ['zone_id' => $zone, 'name' => '固有名の蘭'])
+            ->assertCreated()->json('id');
+        $url = self::API.'/plants/'.$plant;
+
+        $this->actingAs($other);
+        $this->postJson(self::API.'/zones', ['site_id' => $site->getKey(), 'name' => '棚'])->assertNotFound();
+        $this->postJson(self::API.'/plants', ['zone_id' => $zone, 'name' => '蘭'])->assertNotFound();
+        $this->patchJson($url.'/identity', ['category' => 'vanda'])->assertNotFound();
+        $this->getJson(self::API.'/plants?q='.rawurlencode('固有名の蘭'))->assertOk()->assertExactJson([]);
+        $this->postJson($url.'/moves', ['zone_id' => $zone, 'moved_at' => '2026-11-23 10:00:00'])->assertNotFound();
+        $this->postJson($url.'/observations', ['observed_at' => '2026-11-23 10:10:00', 'new_growth' => '新根'])->assertNotFound();
+        $this->post($url.'/photos', $this->photo(), ['Accept' => 'application/json'])->assertNotFound();
+
+        $otherSite = Site::query()->create(['user_id' => $other->getKey(), 'name' => '別の自宅']);
+        $otherZone = $this->createZone($otherSite, '棚');
+        $otherPlant = $this->postJson(self::API.'/plants', ['zone_id' => $otherZone, 'name' => '別の蘭'])
+            ->assertCreated()->json('id');
+        $this->postJson(self::API.'/plants/'.$otherPlant.'/moves', [
+            'zone_id' => $zone, 'moved_at' => '2026-11-23 10:00:00',
+        ])->assertNotFound();
+
+        $this->assertDatabaseEmpty('moves');
+        $this->assertDatabaseEmpty('observations');
+        $this->assertDatabaseEmpty('photos');
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    private function login(User $owner): void
+    {
+        $this->withHeaders(['Origin' => 'http://localhost:5173', 'Referer' => 'http://localhost:5173'])
+            ->postJson('/api/auth/login', ['email' => $owner->getAttribute('email'), 'password' => 'password'])
+            ->assertOk()->assertJsonPath('id', $owner->getKey());
+        $this->getJson('/api/auth/me')->assertOk()->assertJsonPath('id', $owner->getKey());
+    }
+
+    private function createZone(Site $site, string $name): int
+    {
+        return $this->postJson(self::API.'/zones', ['site_id' => $site->getKey(), 'name' => $name])
+            ->assertCreated()->json('id');
+    }
+
+    private function photo(): array
+    {
+        return [
+            'imageable_type' => 'plant',
+            'subject' => 'whole_plant',
+            'taken_at' => '2026-11-23',
+            'image' => UploadedFile::fake()->image('orchid.png'),
+        ];
+    }
+}
