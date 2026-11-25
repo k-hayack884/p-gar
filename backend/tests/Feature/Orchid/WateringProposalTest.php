@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Orchid;
 
+use App\Domain\ValueObjects\OrchidPlant;
 use App\Infrastructure\Models\Observation;
 use App\Infrastructure\Models\OrchidPhotoAnalysis;
 use App\Infrastructure\Models\Photo;
@@ -37,16 +38,16 @@ final class WateringProposalTest extends TestCase
         $this->travelTo(Carbon::parse('2026-11-24 16:30:00', 'UTC'));
         Http::fake();
         $this->owner = UserFactory::new()->create();
-        $this->site = Site::query()->create(['user_id' => $this->owner->id, 'name' => '拠点']);
+        $this->site = Site::query()->create(['user_id' => $this->owner->getKey(), 'name' => '拠点']);
         $this->zone = Zone::query()->create([
-            'user_id' => $this->owner->id, 'site_id' => $this->site->id, 'name' => '置き場',
+            'user_id' => $this->owner->getKey(), 'site_id' => $this->site->getKey(), 'name' => '置き場',
             'cultivation_type' => Zone::ORCHID_CULTIVATION_TYPE,
         ]);
         $this->plant = Plant::query()->create([
-            'user_id' => $this->owner->id, 'zone_id' => $this->zone->id,
+            'user_id' => $this->owner->getKey(), 'zone_id' => $this->zone->getKey(),
             'name' => '蘭', 'category' => 'phalaenopsis',
         ]);
-        $this->endpoint = "/api/orchid/plants/{$this->plant->id}/watering-proposal";
+        $this->endpoint = "/api/orchid/plants/{$this->plant->getKey()}/watering-proposal";
         $this->actingAs($this->owner);
     }
 
@@ -77,10 +78,11 @@ final class WateringProposalTest extends TestCase
         $this->plant->update(['category' => 'unidentified']);
         $this->observe('乾いている', '休眠中');
         $this->getJson($this->endpoint)->assertOk()
-            ->assertJsonPath('action', '今日水やり')
+            ->assertJsonPath('action', '鉢の中心の水苔を確認')
+            ->assertJsonPath('reasons.0.text', '休眠の観察があるため、株の状態と水管理の基準を確認してください。')
             ->assertJsonPath('evidence.guideline.status', '未確認')
             ->assertJsonPath('evidence.guideline.source', null)
-            ->assertJsonStructure(['uncertainty'])
+            ->assertJsonPath('uncertainty', 'カテゴリ別の基準は未確認です。洋ラン一般の目安として鉢内の乾きに沿って判断しています。')
             ->assertJsonFragment(['category_guideline']);
     }
 
@@ -101,19 +103,24 @@ final class WateringProposalTest extends TestCase
         $this->observe('乾いている');
         $hour = ['time' => '2026-11-24T23:00', 'precipitation' => 1, 'relative_humidity_2m' => 80];
         DB::table('site_weather_forecasts')->insert([
-            'site_id' => $this->site->id, 'last_success_at' => '2026-11-24 22:00:00',
+            'site_id' => $this->site->getKey(), 'last_success_at' => '2026-11-24 22:00:00',
             'hourly' => json_encode([$hour], JSON_THROW_ON_ERROR),
         ]);
         $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', '今日水やり')
             ->assertJsonPath('evidence.forecast.status', 'expired')->assertJsonPath('evidence.forecast.hourly', []);
 
         $hour['time'] = '2026-11-25T02:00';
-        DB::table('site_weather_forecasts')->where('site_id', $this->site->id)->update([
+        DB::table('site_weather_forecasts')->where('site_id', $this->site->getKey())->update([
             'hourly' => json_encode([$hour], JSON_THROW_ON_ERROR),
         ]);
         $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', '鉢の中心の水苔を確認')
             ->assertJsonPath('reasons.0.type', 'forecast')->assertJsonPath('evidence.forecast.hourly.0.relative_humidity_2m', 80);
-        $this->zone->update(['exposure' => 'indoor']);
+        $this->zone->update(['rain_exposure' => null]);
+        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', '鉢の中心の水苔を確認')
+            ->assertJsonPath('reasons.0.type', 'forecast');
+        $this->zone->update(['rain_exposure' => 'sheltered']);
+        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', '今日水やり');
+        $this->zone->update(['exposure' => 'indoor', 'rain_exposure' => 'exposed']);
         $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', '今日水やり');
         Http::assertNothingSent();
     }
@@ -122,11 +129,11 @@ final class WateringProposalTest extends TestCase
     {
         $this->observe('乾いている');
         $photo = Photo::query()->create([
-            'user_id' => $this->owner->id, 'imageable_id' => $this->plant->id,
+            'user_id' => $this->owner->getKey(), 'imageable_id' => $this->plant->getKey(),
             'imageable_type' => 'plant', 'subject' => 'label', 'taken_at' => '2026-11-24 00:00:00', 'path' => 'fixture.png', 'thumbnail_path' => 'fixture.png',
         ]);
         $analysis = OrchidPhotoAnalysis::query()->create([
-            'photo_id' => $photo->id, 'findings' => ['leaves' => 'AI'], 'correction' => ['leaves' => '訂正'],
+            'photo_id' => $photo->getKey(), 'findings' => ['leaves' => 'AI'], 'correction' => ['leaves' => '訂正'],
             'original_response' => 'raw',
         ]);
 
@@ -134,8 +141,11 @@ final class WateringProposalTest extends TestCase
             'evidence' => ['guideline', 'forecast', 'observation', 'photo_findings'],
         ])->assertJsonPath('evidence.photo_findings.effective_findings.leaves', '訂正')
             ->assertJsonMissingPath('evidence.photo_findings.original_response');
-        $this->getJson($this->endpoint)->assertOk();
+        $calculatedAt = DB::table('orchid_watering_proposals')->value('calculated_at');
+        $this->travel(1)->minute();
+        $this->getJson($this->endpoint)->assertOk()->assertExactJson($response->json());
         $this->assertDatabaseCount('orchid_watering_proposals', 1);
+        $this->assertDatabaseHas('orchid_watering_proposals', ['calculated_at' => $calculatedAt]);
         $analysis->update(['correction' => ['leaves' => '再訂正']]);
         $this->getJson($this->endpoint)->assertOk()
             ->assertJsonPath('evidence.photo_findings.effective_findings.leaves', '再訂正');
@@ -148,7 +158,7 @@ final class WateringProposalTest extends TestCase
     {
         $this->observe('乾いている');
         DB::table('work_logs')->insert([
-            'user_id' => $this->owner->id, 'loggable_type' => 'plant', 'loggable_id' => $this->plant->id,
+            'user_id' => $this->owner->getKey(), 'loggable_type' => 'plant', 'loggable_id' => $this->plant->getKey(),
             'worked_at' => '2026-11-25 01:20:00', 'work_type' => 'watering',
         ]);
 
@@ -157,10 +167,89 @@ final class WateringProposalTest extends TestCase
             ->assertJsonPath('evidence.observation.previous_watering_at', '2026-11-25 01:20:00');
     }
 
-    private function observe(string $dryness, ?string $growth = null): void
+    public function test_only_observations_from_the_current_jst_day_inform_dryness(): void
+    {
+        $this->observe('乾いている', observedAt: '2026-11-24 23:55:00');
+        $this->getJson($this->endpoint)->assertOk()
+            ->assertJsonPath('action', '鉢の中心の水苔を確認');
+
+        $this->observe('乾いている', observedAt: '2026-11-25 00:05:00');
+        $this->getJson($this->endpoint)->assertOk()
+            ->assertJsonPath('action', '今日水やり');
+    }
+
+    public function test_guidelines_cover_the_named_orchid_categories(): void
+    {
+        $guidelines = json_decode(file_get_contents(resource_path('data/orchid-watering-guidelines.json')), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertCount(18, $guidelines);
+        $this->assertEqualsCanonicalizing(
+            array_diff(OrchidPlant::CATEGORIES, ['other_orchid']),
+            array_keys($guidelines),
+        );
+        foreach ($guidelines as $guideline) {
+            $this->assertNotSame('', trim($guideline['section']));
+            $this->assertTrue($guideline['provisional']);
+            $this->assertNotSame('', trim($guideline['watering']));
+            $this->assertNotEmpty($guideline['sources']);
+            foreach ($guideline['sources'] as $url) {
+                $this->assertStringStartsWith('https://', $url);
+            }
+        }
+    }
+
+    public function test_failed_and_foreign_photo_analyses_are_excluded(): void
+    {
+        $photoAttributes = [
+            'imageable_id' => $this->plant->getKey(), 'imageable_type' => 'plant',
+            'subject' => 'label', 'taken_at' => '2026-11-24 00:00:00',
+            'path' => 'fixture.png', 'thumbnail_path' => 'fixture.png',
+        ];
+        $failed = Photo::query()->create($photoAttributes + ['user_id' => $this->owner->getKey()]);
+        OrchidPhotoAnalysis::query()->create([
+            'photo_id' => $failed->getKey(), 'failure_reason' => 'fixture failure',
+        ]);
+        $this->getJson($this->endpoint)->assertOk()
+            ->assertJsonPath('evidence.photo_findings', null);
+
+        $foreign = Photo::query()->create($photoAttributes + ['user_id' => UserFactory::new()->create()->getKey()]);
+        OrchidPhotoAnalysis::query()->create([
+            'photo_id' => $foreign->getKey(), 'findings' => ['leaves' => 'fixture'],
+        ]);
+        $this->getJson($this->endpoint)->assertOk()
+            ->assertJsonPath('evidence.photo_findings', null);
+    }
+
+    public function test_foreign_zone_and_other_plant_watering_are_excluded(): void
+    {
+        $otherPlant = Plant::query()->create([
+            'user_id' => $this->owner->getKey(), 'zone_id' => $this->zone->getKey(),
+            'name' => '別株', 'category' => 'phalaenopsis',
+        ]);
+        DB::table('work_logs')->insert([
+            'user_id' => $this->owner->getKey(), 'loggable_type' => 'plant', 'loggable_id' => $otherPlant->getKey(),
+            'worked_at' => '2026-11-25 01:20:00', 'work_type' => 'watering',
+        ]);
+        $foreignUser = UserFactory::new()->create();
+        $foreignSite = Site::query()->create(['user_id' => $foreignUser->getKey(), 'name' => '他の拠点']);
+        $foreignZone = Zone::query()->create([
+            'user_id' => $foreignUser->getKey(), 'site_id' => $foreignSite->getKey(),
+            'name' => '他の置き場', 'exposure' => 'outdoor_shade', 'rain_exposure' => 'exposed',
+            'cultivation_type' => Zone::ORCHID_CULTIVATION_TYPE,
+        ]);
+        $this->plant->update(['zone_id' => $foreignZone->getKey()]);
+        $this->observe('乾いている');
+
+        $this->getJson($this->endpoint)->assertOk()
+            ->assertJsonPath('action', '今日水やり')
+            ->assertJsonPath('evidence.observation.placement', null)
+            ->assertJsonPath('evidence.observation.previous_watering_at', null);
+    }
+
+    private function observe(string $dryness, ?string $growth = null, string $observedAt = '2026-11-25 01:15:00'): void
     {
         Observation::query()->create([
-            'plant_id' => $this->plant->id, 'observed_at' => '2026-11-25 01:15:00',
+            'plant_id' => $this->plant->getKey(), 'observed_at' => $observedAt,
             'pot_dryness' => $dryness, 'new_growth' => $growth,
         ]);
     }

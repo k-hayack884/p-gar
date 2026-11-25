@@ -66,15 +66,15 @@ final readonly class WateringProposal
             default => null,
         };
 
-        $rainExpected = $zone?->getAttribute('rain_exposure') === 'exposed'
-            && in_array($zone->getAttribute('exposure'), ['outdoor_shade', 'outdoor_part_sun'], true)
+        $rainExpected = in_array($zone?->getAttribute('rain_exposure'), ['exposed', null], true)
+            && in_array($zone?->getAttribute('exposure'), ['outdoor_shade', 'outdoor_part_sun'], true)
             && array_filter($weather['hourly'], static fn (array $hour): bool => $hour['precipitation'] > 0) !== [];
         [$action, $reasonType, $reason] = match (true) {
             $recentWateringAfterObservation => ['鉢の中心の水苔を確認', ...$deferral],
             $deferral !== null => ['見送り', ...$deferral],
             ! $dry => ['鉢の中心の水苔を確認', 'observation', '今日の鉢内の乾きが確認できていません。水苔以外の植え込み材も中心の乾きを確かめてください。'],
-            $rainExpected => ['鉢の中心の水苔を確認', 'forecast', '雨に当たる置き場に降水予報があります。実際に鉢が濡れたか確認してください。'],
-            $resting && $category !== 'unidentified' => ['鉢の中心の水苔を確認', 'guideline', '休眠の観察があるため、株の状態と水管理の基準を確認してください。'],
+            $rainExpected => ['鉢の中心の水苔を確認', 'forecast', '置き場に降水予報があります。雨が当たるか、実際に鉢が濡れたか確認してください。'],
+            $resting => ['鉢の中心の水苔を確認', 'guideline', '休眠の観察があるため、株の状態と水管理の基準を確認してください。'],
             ($category === 'catasetum' && ! $growing) || in_array($category, ['epidendrum', 'vanda'], true) => ['鉢の中心の水苔を確認', 'guideline', '基準の対象となる生育段階、系統や栽培条件を確認してください。'],
             default => ['今日水やり', 'observation', '今日の観察で鉢内の乾きが確認できています。'],
         };
