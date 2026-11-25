@@ -196,7 +196,7 @@ class PhotoAnalysisApiTest extends TestCase
             ->assertJsonPath('effective_findings.new_roots', '新根')
             ->assertJsonPath('effective_findings.leaves', null)
             ->assertJsonPath('effective_findings.label_candidates', ['蘭'])
-            ->assertJsonPath('analyzed_at', $analysis->created_at->toJSON())
+            ->assertJsonPath('analyzed_at', $analysis->getAttribute('created_at')->toJSON())
             ->assertJsonPath('last_attempt_failed', true)
             ->assertJsonPath('failure_reason', 'provider_error')
             ->assertJsonMissingPath('original_response');

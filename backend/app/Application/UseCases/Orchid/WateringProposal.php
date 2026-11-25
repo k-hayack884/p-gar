@@ -37,8 +37,8 @@ final readonly class WateringProposal
         $photo = $this->photoEvidence($user, $plantId, $now);
 
         $todayObservation = $observation !== null && str_starts_with((string) $observation->getAttribute('observed_at'), $date);
-        $dryness = $todayObservation ? trim((string) $observation->getAttribute('pot_dryness')) : '';
-        $growth = $todayObservation ? trim((string) $observation->getAttribute('new_growth')) : '';
+        $dryness = $todayObservation ? $this->normalizeObservationTerm($observation->getAttribute('pot_dryness')) : '';
+        $growth = $todayObservation ? $this->normalizeObservationTerm($observation->getAttribute('new_growth')) : '';
         $growing = in_array($growth, ['生育中', '生育期', '新根が伸びている'], true);
         $resting = in_array($growth, ['休眠中', '休眠期', '落葉して休眠中'], true);
         $wet = in_array($dryness, ['湿っている', 'まだ湿っていた', 'まだ湿っている', '鉢の中心が湿っている'], true);
@@ -67,7 +67,7 @@ final readonly class WateringProposal
         };
 
         $rainExpected = in_array($zone?->getAttribute('rain_exposure'), ['exposed', null], true)
-            && in_array($zone?->getAttribute('exposure'), ['outdoor_shade', 'outdoor_part_sun'], true)
+            && in_array($zone?->getAttribute('exposure'), ['outdoor_shade', 'outdoor_part_sun', null], true)
             && array_filter($weather['hourly'], static fn (array $hour): bool => $hour['precipitation'] > 0) !== [];
         [$action, $reasonType, $reason] = match (true) {
             $recentWateringAfterObservation => ['鉢の中心の水苔を確認', ...$deferral],
@@ -109,6 +109,11 @@ final readonly class WateringProposal
         ]], ['plant_id', 'user_id', 'fingerprint'], ['fingerprint']);
 
         return $payload;
+    }
+
+    private function normalizeObservationTerm(?string $value): string
+    {
+        return preg_replace('/\A[\s\x00\x{3000}]+|[\s\x00\x{3000}]+\z/u', '', $value ?? '') ?? '';
     }
 
     private function weatherEvidence(UserId $user, ?Zone $zone, CarbonInterface $now): array

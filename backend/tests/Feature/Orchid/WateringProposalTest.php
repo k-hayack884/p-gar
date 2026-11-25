@@ -74,7 +74,7 @@ final class WateringProposalTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_unidentified_plant_does_not_inherit_a_rest_rule(): void
+    public function test_unidentified_plant_in_dormancy_requires_confirmation_without_a_nobile_guideline(): void
     {
         $this->plant->update(['category' => 'unidentified']);
         $this->observe('乾いている', '休眠中');
@@ -169,6 +169,96 @@ final class WateringProposalTest extends TestCase
         $this->zone->update(['exposure' => 'indoor', 'rain_exposure' => 'exposed']);
         $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', '今日水やり');
         Http::assertNothingSent();
+    }
+
+    public function test_rain_forecast_requires_confirmation_when_placement_exposure_is_unknown(): void
+    {
+        $this->observe('乾いている');
+        DB::table('site_weather_forecasts')->insert([
+            'site_id' => $this->site->getKey(), 'last_success_at' => '2026-11-24 22:00:00',
+            'hourly' => json_encode([
+                ['time' => '2026-11-25T02:00', 'precipitation' => 1, 'relative_humidity_2m' => 80],
+            ], JSON_THROW_ON_ERROR),
+        ]);
+
+        $response = $this->getJson($this->endpoint)->assertOk()
+            ->assertJsonPath('action', '鉢の中心の水苔を確認')
+            ->assertJsonPath('reasons.0.type', 'forecast');
+        $this->assertContains('placement', $response->json('unconfirmed'));
+        Http::assertNothingSent();
+    }
+
+    public function test_observation_terms_accept_surrounding_full_width_spaces(): void
+    {
+        $this->plant->update(['category' => 'catasetum']);
+        $this->observe(' 　乾いている　 ', '　生育中　');
+
+        $response = $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', '今日水やり');
+        $this->assertNotContains('pot_center_dryness', $response->json('unconfirmed'));
+        $this->assertNotContains('growth_stage', $response->json('unconfirmed'));
+    }
+
+    public function test_future_observation_does_not_override_current_dryness(): void
+    {
+        $this->observe('乾いている');
+        $this->observe('湿っている', observedAt: '2026-11-25 01:45:00');
+
+        $this->getJson($this->endpoint)->assertOk()
+            ->assertJsonPath('action', '今日水やり')
+            ->assertJsonPath('evidence.observation.record.pot_dryness', '乾いている');
+    }
+
+    public function test_future_watering_does_not_override_previous_watering(): void
+    {
+        $this->observe('乾いている');
+        foreach (['2026-11-25 01:00:00', '2026-11-25 01:45:00'] as $workedAt) {
+            DB::table('work_logs')->insert([
+                'user_id' => $this->owner->getKey(), 'loggable_type' => 'plant', 'loggable_id' => $this->plant->getKey(),
+                'worked_at' => $workedAt, 'work_type' => 'watering',
+            ]);
+        }
+
+        $this->getJson($this->endpoint)->assertOk()
+            ->assertJsonPath('action', '今日水やり')
+            ->assertJsonPath('evidence.observation.previous_watering_at', '2026-11-25 01:00:00');
+    }
+
+    #[DataProvider('irrelevantRainHours')]
+    public function test_irrelevant_hourly_rain_does_not_affect_watering(string $time): void
+    {
+        $this->zone->update(['exposure' => 'outdoor_shade', 'rain_exposure' => 'exposed']);
+        $this->observe('乾いている');
+        DB::table('site_weather_forecasts')->insert([
+            'site_id' => $this->site->getKey(), 'last_success_at' => '2026-11-24 22:00:00',
+            'hourly' => json_encode([
+                ['time' => $time, 'precipitation' => 1, 'relative_humidity_2m' => 80],
+                ['time' => '2026-11-25T02:00', 'precipitation' => 0, 'relative_humidity_2m' => 60],
+            ], JSON_THROW_ON_ERROR),
+        ]);
+
+        $this->getJson($this->endpoint)->assertOk()
+            ->assertJsonPath('action', '今日水やり')
+            ->assertJsonPath('evidence.forecast.status', 'available')
+            ->assertJsonCount(1, 'evidence.forecast.hourly');
+    }
+
+    public static function irrelevantRainHours(): array
+    {
+        return [
+            'earlier hour today' => ['2026-11-25T00:00'],
+            'tomorrow' => ['2026-11-26T02:00'],
+        ];
+    }
+
+    public function test_actual_rain_exposure_is_unconfirmed_outdoors(): void
+    {
+        $this->zone->update(['exposure' => 'outdoor_shade', 'rain_exposure' => 'sheltered']);
+        $outdoors = $this->getJson($this->endpoint)->assertOk();
+        $this->assertContains('actual_rain_exposure', $outdoors->json('unconfirmed'));
+
+        $this->zone->update(['exposure' => 'indoor']);
+        $indoors = $this->getJson($this->endpoint)->assertOk();
+        $this->assertNotContains('actual_rain_exposure', $indoors->json('unconfirmed'));
     }
 
     public function test_evidence_is_separate_and_snapshots_preserve_earlier_inputs(): void
