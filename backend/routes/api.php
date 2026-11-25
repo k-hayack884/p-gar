@@ -5,6 +5,7 @@ use App\Http\Controllers\Orchid\MoveController;
 use App\Http\Controllers\Orchid\ObservationController;
 use App\Http\Controllers\Orchid\PhotoController;
 use App\Http\Controllers\Orchid\PlantController;
+use App\Http\Controllers\Orchid\SiteWeatherController;
 use App\Http\Controllers\Orchid\ZoneController;
 use Illuminate\Support\Facades\Route;
 
@@ -15,6 +16,8 @@ Route::get('/auth/me', [AuthController::class, 'me'])
     ->middleware('auth:sanctum');
 
 Route::prefix('orchid')->middleware('auth:sanctum')->group(function (): void {
+    Route::patch('/sites/{siteId}/coordinates', [SiteWeatherController::class, 'updateCoordinates'])->whereNumber('siteId');
+    Route::get('/sites/{siteId}/weather', [SiteWeatherController::class, 'show'])->whereNumber('siteId');
     Route::post('/zones', [ZoneController::class, 'store']);
     Route::post('/plants', [PlantController::class, 'store']);
     Route::get('/plants', [PlantController::class, 'search']);
