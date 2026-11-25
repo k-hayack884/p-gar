@@ -1,0 +1,173 @@
+{
+  "phalaenopsis": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "コチョウラン",
+    "sources": [
+      "https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003086.html"
+    ],
+    "provisional": true,
+    "watering": "春から秋は植え込み材料が乾いたらたっぷり与え、長雨や低温時は控える。冬は乾かし気味にし、過湿を避ける。固定の日数より鉢内の乾き具合を優先する。"
+  },
+  "cattleya": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "カトレア",
+    "sources": [
+      "https://www.joga.or.jp/%E3%82%AB%E3%83%88%E3%83%AC%E3%82%A2",
+      "https://www.pref.mie.lg.jp/fukyuc/hp/31289030012.htm"
+    ],
+    "provisional": true,
+    "watering": "与えるときはたっぷり与え、次に与える前に植え込み材料を十分乾かす。鉢の種類や材料によって乾燥速度は変わる。過湿による根腐れに注意する。"
+  },
+  "mini_phalaenopsis": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "ミニコチョウラン",
+    "sources": [
+      "https://www.rakuten.co.jp/morimizuki/contents/mini/kochouran/sodatekata/"
+    ],
+    "provisional": true,
+    "watering": "植え込み材料が乾いたら鉢底から流れるまで与え、受け皿の水を捨てる。透明鉢なら水滴や根の色も参考にする。小鉢は乾き方が違うため、鉢ごとに確かめる。"
+  },
+  "cymbidium": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "シンビジウム",
+    "sources": [
+      "https://www.joga.or.jp/シンビジューム"
+    ],
+    "provisional": true,
+    "watering": "成長期は鉢底から流れるまで十分に与える。冬は控えめにするが、つぼみから開花までは水切れに注意する。"
+  },
+  "dendrobium_kingianum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "デンドロビウム・キンギアナム系",
+    "sources": [
+      "https://www.joga.or.jp/デンドロビューム-キンギアナムタイプ",
+      "https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003080.html"
+    ],
+    "provisional": true,
+    "watering": "夏は過湿を避ける。秋から花芽・つぼみの伸びる時期には水不足に注意する。ノビル系の休眠管理を一律に当てはめない。"
+  },
+  "dendrobium_phalaen": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "デンドロビウム・デンファレ系",
+    "sources": [
+      "https://www.joga.or.jp/デンドロビューム-デンファレタイプ",
+      "https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003080.html"
+    ],
+    "provisional": true,
+    "watering": "暖かい生育期は乾き具合を確認して十分与え、低温時は過湿に注意する。"
+  },
+  "dendrobium_nobile": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "デンドロビウム・ノビル系",
+    "sources": [
+      "https://www.joga.or.jp/デンドロビューム-ノビルタイプ",
+      "https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003080.html"
+    ],
+    "provisional": true,
+    "watering": "生育期は十分与え、冬は乾き具合を見て控えめにする。低温時の過湿を避ける。"
+  },
+  "mini_cattleya": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "ミニカトレア",
+    "sources": [
+      "https://www.joga.or.jp/ミニカトレア",
+      "https://www.worldflower.net/shop/growth/g0007?ima=4121&site=w1"
+    ],
+    "provisional": true,
+    "watering": "材料が十分乾いたらたっぷり与え、再び乾くまで待つ。低温時は控えめにし、根腐れを防ぐ。"
+  },
+  "vanda": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "バンダ",
+    "sources": [
+      "https://www.joga.or.jp/バンダ"
+    ],
+    "provisional": true,
+    "watering": "裸根は乾きやすいため季節を通じて根に水を十分与える。夏は頻度を増やし、根を水に浸けたままにしない。鉢植えの場合は保水状態に合わせる。"
+  },
+  "paphiopedilum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "パフィオペディラム",
+    "sources": [
+      "https://www.joga.or.jp/パフィオペディラム"
+    ],
+    "provisional": true,
+    "watering": "バルブがなく極端な乾燥に弱い。鉢内を乾かし切らず、生育期は十分に与え、排水と通気を保つ。"
+  },
+  "furan": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "フウラン",
+    "sources": [
+      "https://www.engei.net/guides/detail?guide=1380"
+    ],
+    "provisional": true,
+    "watering": "水ゴケがよく乾いてから十分に与える。冬は控えめにし、夜間の凍結を避ける。板付けは乾き方に応じて調整する。"
+  },
+  "coelogyne": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "セロジネ",
+    "sources": [
+      "https://www.yasashi.info/se_00003g.htm",
+      "https://love-evergreen.com/evergreenpost/post/6624"
+    ],
+    "provisional": true,
+    "watering": "春〜秋の生育期は材料が半乾きになったら与え、過度に乾かさない。冬は種類や生育状態に合わせる。"
+  },
+  "catasetum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "カタセタム",
+    "sources": [
+      "https://yasashi.info/ka_00020g.htm",
+      "https://www.aos.org/orchid-care/care-sheets/catasetum-culture-sheet"
+    ],
+    "provisional": true,
+    "watering": "生育期は十分に与える。落葉して休眠したら断水を基本とし、花茎が伸びる場合はごく少量の水を与える管理例もある。新芽だけで急に水を増やさず、新根の伸長と株の状態を確認して再開する。"
+  },
+  "epidendrum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "エピデンドラム",
+    "sources": [
+      "https://www.aos.org/orchid-care/orchid-care-basics/reedstem-epidendrum-culture"
+    ],
+    "provisional": true,
+    "watering": "生育期は湿り気を保ちつつ過湿を避け、涼しい時期は回数を減らし少し乾かす。鉢と材料で調整する。"
+  },
+  "oncidium": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "オンシジウム",
+    "sources": [
+      "https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003082.html",
+      "https://www.joga.or.jp/オンシジューム"
+    ],
+    "provisional": true,
+    "watering": "新芽が伸びる春〜秋は十分に与え、冬は乾かし気味に管理する。鉢内の過湿を防ぐ。"
+  },
+  "lycaste": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "リカステ",
+    "sources": [
+      "https://www.joga.or.jp/リカステ"
+    ],
+    "provisional": true,
+    "watering": "JOGAの管理例では新芽が伸びる春〜夏は乾かさず十分に与え、冬も表面が乾いたら与える。排水を保ち、休眠のある種類は個別に確認する。"
+  },
+  "zygopetalum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "ジゴペタラム",
+    "sources": [
+      "https://www.joga.or.jp/ジゴペタラム"
+    ],
+    "provisional": true,
+    "watering": "年間を通して極端な水切れを避け、生育期はたっぷり与える。冬は回数をやや控える。"
+  },
+  "odontoglossum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "オドントグロッサム",
+    "sources": [
+      "https://www.joga.or.jp/オドントグロッサム",
+      "https://www.rhs.org.uk/plants/oncidium-orchids/cool/growing-guide"
+    ],
+    "provisional": true,
+    "watering": "材料が乾き始めたら与え、夏は湿り気を保つ。冬は控えめにしつつ、鉢・材料に応じて調整する。"
+  }
+}
