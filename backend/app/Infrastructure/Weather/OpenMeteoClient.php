@@ -2,14 +2,13 @@
 
 namespace App\Infrastructure\Weather;
 
+use App\Support\JapanTime;
 use DateTimeImmutable;
 use Illuminate\Support\Facades\Http;
 use UnexpectedValueException;
 
 final class OpenMeteoClient
 {
-    public const TIMEZONE = 'Asia/Tokyo';
-
     private const VARIABLES = ['temperature_2m', 'precipitation', 'relative_humidity_2m', 'wind_gusts_10m'];
 
     /** @return list<array<string, string|int|float>> */
@@ -19,7 +18,7 @@ final class OpenMeteoClient
             'latitude' => $latitude,
             'longitude' => $longitude,
             'hourly' => implode(',', self::VARIABLES),
-            'timezone' => self::TIMEZONE,
+            'timezone' => JapanTime::TIMEZONE,
         ])->throw()->json();
 
         $hourly = $payload['hourly'] ?? null;

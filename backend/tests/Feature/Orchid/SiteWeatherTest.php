@@ -7,6 +7,8 @@ use App\Infrastructure\Models\Site;
 use App\Infrastructure\Models\User;
 use App\Infrastructure\Models\Zone;
 use Database\Factories\UserFactory;
+use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Psr7\Request as GuzzleRequest;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -43,6 +45,47 @@ final class SiteWeatherTest extends TestCase
         $this->patchJson($this->siteUrl().'/coordinates', ['latitude' => null])
             ->assertOk()->assertExactJson(['latitude' => null, 'longitude' => 180]);
         $this->assertDatabaseHas('sites', ['id' => $this->site->getKey(), 'latitude' => null, 'longitude' => 180]);
+    }
+
+    #[DataProvider('coordinateChanges')]
+    public function test_coordinates_invalidate_forecast_only_when_changed(string|float|null $latitude, bool $changed): void
+    {
+        Http::fake(['https://api.open-meteo.com/v1/forecast*' => Http::sequence()
+            ->push($this->payload())
+            ->push([], 500)]);
+
+        $this->freezeTime(function () use ($latitude, $changed): void {
+            $success = now('Asia/Tokyo')->format('Y-m-d H:i:s.u');
+            $this->artisan(self::COMMAND)->assertSuccessful();
+            $this->travel(1)->hours();
+            $this->artisan(self::COMMAND)->assertFailed();
+            $failure = now('Asia/Tokyo')->format('Y-m-d H:i:s.u');
+
+            $this->actingAs($this->owner)
+                ->patchJson($this->siteUrl().'/coordinates', ['latitude' => $latitude])->assertOk();
+
+            $response = $this->getJson($this->siteUrl().'/weather')->assertOk()
+                ->assertJsonPath('last_success_at', $changed ? null : $success)
+                ->assertJsonPath('last_failure_at', $changed ? null : $failure)
+                ->assertJsonPath('last_fetch_succeeded', $changed ? null : false);
+
+            if ($changed) {
+                $response->assertJsonPath('hourly', []);
+                $this->assertDatabaseCount('site_weather_forecasts', 0);
+            } else {
+                $response->assertJsonPath('hourly.0.temperature_2m', 11.5);
+            }
+        });
+    }
+
+    /** @return array<string, array{string|float|null, bool}> */
+    public static function coordinateChanges(): array
+    {
+        return [
+            'changed' => [36, true],
+            'cleared' => [null, true],
+            'same' => ['35.625000', false],
+        ];
     }
 
     public function test_invalid_coordinates_are_rejected(): void
@@ -125,8 +168,8 @@ final class SiteWeatherTest extends TestCase
         $this->actingAs($this->owner)->getJson($this->siteUrl().'/weather')
             ->assertOk()->assertJsonPath('last_fetch_succeeded', null);
 
-        Http::fake(['https://api.open-meteo.com/v1/forecast*' => function (Request $request) use ($failure) {
-            static $calls = 0;
+        $calls = 0;
+        Http::fake(['https://api.open-meteo.com/v1/forecast*' => function (Request $request) use ($failure, &$calls) {
             if (++$calls === 1) {
                 return Http::response($this->payload());
             }
@@ -136,6 +179,10 @@ final class SiteWeatherTest extends TestCase
                 'http' => Http::response([], 500),
                 'json' => Http::response('{'),
                 'series' => Http::response(['hourly' => ['time' => ['2026-11-25T10:00']]]),
+                'length' => Http::response($this->payload(['temperature_2m' => [11.5, 12.1, 13.4]])),
+                'null' => Http::response($this->payload(['temperature_2m' => [11.5, null]])),
+                'empty' => Http::response($this->payload(array_fill_keys(array_keys($this->payload()['hourly']), []))),
+                'unordered' => Http::response($this->payload(['time' => ['2026-11-25T11:00', '2026-11-25T10:00']])),
                 default => throw new \LogicException('Unexpected test case'),
             };
         }]);
@@ -151,6 +198,7 @@ final class SiteWeatherTest extends TestCase
                 ->assertJsonPath('last_fetch_succeeded', false)
                 ->assertJsonPath('hourly.0.temperature_2m', 11.5);
         });
+        $this->assertSame(2, $calls);
     }
 
     /** @return array<string, array{string}> */
@@ -161,7 +209,56 @@ final class SiteWeatherTest extends TestCase
             'server error' => ['http'],
             'invalid JSON' => ['json'],
             'invalid series' => ['series'],
+            'mismatched series length' => ['length'],
+            'null reading' => ['null'],
+            'empty series' => ['empty'],
+            'unordered times' => ['unordered'],
         ];
+    }
+
+    public function test_transfer_failure_preserves_forecast_and_does_not_stop_other_sites(): void
+    {
+        $calls = 0;
+        Http::fake(['https://api.open-meteo.com/v1/forecast*' => function (Request $request) use (&$calls) {
+            if (++$calls === 2) {
+                throw new RequestException('cURL error 56: receive failure', new GuzzleRequest('GET', $request->url()));
+            }
+
+            return Http::response($this->payload());
+        }]);
+
+        $this->freezeTime(function (): void {
+            $success = now('Asia/Tokyo')->format('Y-m-d H:i:s.u');
+            $this->artisan(self::COMMAND)->assertSuccessful();
+            $other = $this->createSite(['latitude' => 40, 'longitude' => 140]);
+            $this->travel(1)->hours();
+            $attempt = now('Asia/Tokyo')->format('Y-m-d H:i:s.u');
+
+            $this->artisan(self::COMMAND)->assertFailed();
+            $this->actingAs($this->owner)->getJson($this->siteUrl().'/weather')->assertOk()
+                ->assertJsonPath('last_success_at', $success)
+                ->assertJsonPath('last_failure_at', $attempt)
+                ->assertJsonPath('last_fetch_succeeded', false)
+                ->assertJsonPath('hourly.0.temperature_2m', 11.5);
+            $this->getJson("/api/orchid/sites/{$other->getKey()}/weather")->assertOk()
+                ->assertJsonPath('last_success_at', $attempt)
+                ->assertJsonPath('last_fetch_succeeded', true);
+        });
+
+        $this->assertSame(3, $calls);
+    }
+
+    public function test_forecast_request_has_a_ten_second_timeout(): void
+    {
+        $timeouts = [];
+        Http::fake(['https://api.open-meteo.com/v1/forecast*' => function (Request $request, array $options) use (&$timeouts) {
+            $timeouts[] = $options['timeout'] ?? null;
+
+            return Http::response($this->payload());
+        }]);
+
+        $this->artisan(self::COMMAND)->assertSuccessful();
+        $this->assertSame([10], $timeouts);
     }
 
     public function test_command_is_scheduled_hourly(): void
@@ -170,7 +267,10 @@ final class SiteWeatherTest extends TestCase
             ->filter(fn ($event) => str_contains($event->command ?? '', self::COMMAND));
 
         $this->assertCount(1, $events);
-        $this->assertSame('0 * * * *', $events->first()->expression);
+        $event = $events->first();
+        $this->assertSame('0 * * * *', $event->expression);
+        $this->assertTrue($event->withoutOverlapping);
+        $this->assertSame(55, $event->expiresAt);
     }
 
     /** @param array<string, int|float> $coordinates */
@@ -184,10 +284,13 @@ final class SiteWeatherTest extends TestCase
         return "/api/orchid/sites/{$this->site->getKey()}";
     }
 
-    /** @return array{hourly: array<string, list<string|int|float>>} */
-    private function payload(): array
+    /**
+     * @param  array<string, list<string|int|float|null>>  $overrides
+     * @return array{hourly: array<string, list<string|int|float|null>>}
+     */
+    private function payload(array $overrides = []): array
     {
-        return ['hourly' => [
+        return ['hourly' => $overrides + [
             'time' => ['2026-11-25T10:00', '2026-11-25T11:00'],
             'temperature_2m' => [11.5, 12.1],
             'precipitation' => [0.2, 0],

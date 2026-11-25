@@ -9,6 +9,7 @@ use App\Infrastructure\Models\Move;
 use App\Infrastructure\Models\Plant;
 use App\Infrastructure\Models\Zone;
 use App\Infrastructure\Repositories\Concerns\ScopesByOwnUser;
+use App\Support\JapanTime;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -49,8 +50,8 @@ final class MoveEloquentRepository
             $latestMove = Move::query()->where('plant_id', $plantId)
                 ->orderByDesc('moved_at')->orderByDesc('id')->lockForUpdate()->firstOrFail();
             // Move and observation times are entered as local Japanese times.
-            $movedAt = Carbon::parse($latestMove->getAttribute('moved_at'), 'Asia/Tokyo');
-            $registeredAt = $plant->created_at->copy()->setTimezone('Asia/Tokyo');
+            $movedAt = Carbon::parse($latestMove->getAttribute('moved_at'), JapanTime::TIMEZONE);
+            $registeredAt = $plant->created_at->copy()->setTimezone(JapanTime::TIMEZONE);
             if ($movedAt->lt($registeredAt)) {
                 return $record->toArray();
             }

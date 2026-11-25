@@ -6,9 +6,11 @@ use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Models\Site;
 use App\Infrastructure\Repositories\Concerns\ScopesByOwnUser;
 use App\Infrastructure\Weather\OpenMeteoClient;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\RequestException;
+use App\Support\JapanTime;
+use GuzzleHttp\Exception\TransferException;
+use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 use UnexpectedValueException;
 
 final class SiteWeather
@@ -24,17 +26,27 @@ final class SiteWeather
      */
     public function updateCoordinates(UserId $user, int $siteId, array $coordinates): array
     {
-        $site = $this->scopeByOwnUser(Site::query(), $user)->findOrFail($siteId);
-        $site->update($coordinates);
-        $site->refresh();
+        return DB::transaction(function () use ($user, $siteId, $coordinates): array {
+            $query = $this->scopeByOwnUser(Site::query(), $user);
+            $query->lockForUpdate();
+            $site = $query->findOrFail($siteId);
+            $latitude = $site->getAttribute('latitude');
+            $longitude = $site->getAttribute('longitude');
 
-        $latitude = $site->getAttribute('latitude');
-        $longitude = $site->getAttribute('longitude');
+            $site->update($coordinates);
+            $site->refresh();
 
-        return [
-            'latitude' => $latitude === null ? null : (float) $latitude,
-            'longitude' => $longitude === null ? null : (float) $longitude,
-        ];
+            $updatedLatitude = $site->getAttribute('latitude');
+            $updatedLongitude = $site->getAttribute('longitude');
+            if ($updatedLatitude !== $latitude || $updatedLongitude !== $longitude) {
+                DB::table('site_weather_forecasts')->where('site_id', $site->getKey())->delete();
+            }
+
+            return [
+                'latitude' => $updatedLatitude === null ? null : (float) $updatedLatitude,
+                'longitude' => $updatedLongitude === null ? null : (float) $updatedLongitude,
+            ];
+        });
     }
 
     /** @return array<string, mixed> */
@@ -46,7 +58,7 @@ final class SiteWeather
         $failure = $forecast->last_failure_at ?? null;
 
         return [
-            'timezone' => OpenMeteoClient::TIMEZONE,
+            'timezone' => JapanTime::TIMEZONE,
             'hourly' => isset($forecast->hourly) ? json_decode($forecast->hourly, true, flags: JSON_THROW_ON_ERROR) : [],
             'last_success_at' => $success,
             'last_failure_at' => $failure,
@@ -70,10 +82,13 @@ final class SiteWeather
     {
         $latitude = $site->getAttribute('latitude');
         $longitude = $site->getAttribute('longitude');
-        $attempt = now(OpenMeteoClient::TIMEZONE)->format('Y-m-d H:i:s.u');
+        $attempt = now(JapanTime::TIMEZONE)->format('Y-m-d H:i:s.u');
         try {
             $hourly = $this->client->forecast((string) $latitude, (string) $longitude);
-        } catch (ConnectionException|RequestException|UnexpectedValueException) {
+        } catch (HttpClientException|TransferException|UnexpectedValueException) {
+            $hourly = null;
+        } catch (Throwable $exception) {
+            report($exception);
             $hourly = null;
         }
 
