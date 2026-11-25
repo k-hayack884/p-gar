@@ -4,10 +4,12 @@ namespace App\Application\UseCases\Orchid;
 
 use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Models\Site;
+use App\Infrastructure\Models\Zone;
 use App\Infrastructure\Repositories\Concerns\ScopesByOwnUser;
 use App\Infrastructure\Weather\OpenMeteoClient;
 use App\Support\JapanTime;
 use GuzzleHttp\Exception\TransferException;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -69,7 +71,17 @@ final class SiteWeather
     public function refreshAll(): int
     {
         $failures = 0;
-        foreach (Site::query()->whereNotNull('latitude')->whereNotNull('longitude')->lazyById() as $site) {
+        $sites = Site::query()
+            ->whereNotNull('latitude')
+            ->whereNotNull('longitude')
+            ->whereExists(function (Builder $zones): void {
+                $zones->select('zones.id')->from('zones')
+                    ->whereColumn('zones.site_id', 'sites.id')
+                    ->whereColumn('zones.user_id', 'sites.user_id')
+                    ->where('zones.cultivation_type', Zone::ORCHID_CULTIVATION_TYPE);
+            });
+
+        foreach ($sites->lazyById() as $site) {
             if (! $this->refresh($site)) {
                 $failures++;
             }

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Orchid;
 
+use App\Application\UseCases\Orchid\SiteWeather;
 use App\Infrastructure\Models\Plant;
 use App\Infrastructure\Models\Site;
 use App\Infrastructure\Models\User;
@@ -12,6 +13,7 @@ use GuzzleHttp\Psr7\Request as GuzzleRequest;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -33,6 +35,7 @@ final class SiteWeatherTest extends TestCase
         Http::preventStrayRequests();
         $this->owner = UserFactory::new()->create();
         $this->site = $this->createSite(['latitude' => 35.625, 'longitude' => 139.75]);
+        $this->createZone($this->site);
     }
 
     public function test_coordinates_can_be_updated_and_cleared(): void
@@ -48,13 +51,13 @@ final class SiteWeatherTest extends TestCase
     }
 
     #[DataProvider('coordinateChanges')]
-    public function test_coordinates_invalidate_forecast_only_when_changed(string|float|null $latitude, bool $changed): void
+    public function test_coordinates_invalidate_forecast_only_when_changed(array $coordinates, bool $changed): void
     {
         Http::fake(['https://api.open-meteo.com/v1/forecast*' => Http::sequence()
             ->push($this->payload())
             ->push([], 500)]);
 
-        $this->freezeTime(function () use ($latitude, $changed): void {
+        $this->freezeTime(function () use ($coordinates, $changed): void {
             $success = now('Asia/Tokyo')->format('Y-m-d H:i:s.u');
             $this->artisan(self::COMMAND)->assertSuccessful();
             $this->travel(1)->hours();
@@ -62,7 +65,7 @@ final class SiteWeatherTest extends TestCase
             $failure = now('Asia/Tokyo')->format('Y-m-d H:i:s.u');
 
             $this->actingAs($this->owner)
-                ->patchJson($this->siteUrl().'/coordinates', ['latitude' => $latitude])->assertOk();
+                ->patchJson($this->siteUrl().'/coordinates', $coordinates)->assertOk();
 
             $response = $this->getJson($this->siteUrl().'/weather')->assertOk()
                 ->assertJsonPath('last_success_at', $changed ? null : $success)
@@ -78,13 +81,15 @@ final class SiteWeatherTest extends TestCase
         });
     }
 
-    /** @return array<string, array{string|float|null, bool}> */
+    /** @return array<string, array{array<string, string|int|null>, bool}> */
     public static function coordinateChanges(): array
     {
         return [
-            'changed' => [36, true],
-            'cleared' => [null, true],
-            'same' => ['35.625000', false],
+            'latitude changed' => [['latitude' => 36], true],
+            'latitude cleared' => [['latitude' => null], true],
+            'same latitude' => [['latitude' => '35.625000'], false],
+            'longitude only changed' => [['longitude' => 140], true],
+            'latitude and longitude round to the stored values' => [['latitude' => '35.6250004', 'longitude' => '139.7500004'], false],
         ];
     }
 
@@ -113,14 +118,9 @@ final class SiteWeatherTest extends TestCase
 
     public function test_command_fetches_once_per_configured_site_and_shares_the_forecast(): void
     {
-        $this->createSite([]);
-        $this->createSite(['longitude' => 10]);
-        $zone = Zone::query()->create([
-            'site_id' => $this->site->getKey(),
-            'user_id' => $this->owner->getKey(),
-            'name' => '置き場',
-            'cultivation_type' => 'cultivation_type',
-        ]);
+        $this->createZone($this->createSite([]));
+        $this->createZone($this->createSite(['longitude' => 10]));
+        $zone = $this->createZone($this->site);
         $plants = collect(['株1', '株2'])->map(fn (string $name) => Plant::query()->create([
             'zone_id' => $zone->getKey(),
             'user_id' => $this->owner->getKey(),
@@ -231,6 +231,7 @@ final class SiteWeatherTest extends TestCase
             $success = now('Asia/Tokyo')->format('Y-m-d H:i:s.u');
             $this->artisan(self::COMMAND)->assertSuccessful();
             $other = $this->createSite(['latitude' => 40, 'longitude' => 140]);
+            $this->createZone($other);
             $this->travel(1)->hours();
             $attempt = now('Asia/Tokyo')->format('Y-m-d H:i:s.u');
 
@@ -261,6 +262,82 @@ final class SiteWeatherTest extends TestCase
         $this->assertSame([10], $timeouts);
     }
 
+    public function test_weather_fetch_starts_only_after_an_orchid_zone_is_added(): void
+    {
+        $other = $this->createSite([]);
+        $this->createZone($other, 'vegetable');
+        $otherUrl = "/api/orchid/sites/{$other->getKey()}";
+        $this->actingAs($this->owner)->patchJson("$otherUrl/coordinates", ['latitude' => 40, 'longitude' => 140])
+            ->assertOk()->assertExactJson(['latitude' => 40, 'longitude' => 140]);
+        Http::fake(['https://api.open-meteo.com/v1/forecast*' => Http::response($this->payload())]);
+
+        $this->artisan(self::COMMAND)->assertSuccessful();
+        Http::assertSentCount(1);
+        $this->assertDatabaseHas('site_weather_forecasts', ['site_id' => $this->site->getKey()]);
+        $this->assertDatabaseMissing('site_weather_forecasts', ['site_id' => $other->getKey()]);
+
+        $this->createZone($other);
+        $this->artisan(self::COMMAND)->assertSuccessful();
+        Http::assertSentCount(3);
+        $this->assertDatabaseHas('site_weather_forecasts', ['site_id' => $other->getKey()]);
+    }
+
+    public function test_forecast_is_discarded_if_coordinates_change_during_fetch(): void
+    {
+        Http::fake(['https://api.open-meteo.com/v1/forecast*' => function () {
+            $this->site->update(['longitude' => 140]);
+
+            return Http::response($this->payload());
+        }]);
+
+        $this->artisan(self::COMMAND)->assertSuccessful();
+        Http::assertSentCount(1);
+        $this->assertDatabaseMissing('site_weather_forecasts', ['site_id' => $this->site->getKey()]);
+    }
+
+    public function test_slower_forecast_cannot_overwrite_a_newer_success(): void
+    {
+        $calls = 0;
+        $weather = app(SiteWeather::class);
+        $newerAttempt = null;
+        Http::fake(['https://api.open-meteo.com/v1/forecast*' => function () use ($weather, &$calls, &$newerAttempt) {
+            if (++$calls === 1) {
+                $this->travel(1)->seconds();
+                $newerAttempt = now('Asia/Tokyo')->format('Y-m-d H:i:s.u');
+                $this->assertSame(0, $weather->refreshAll());
+
+                return Http::response($this->payload());
+            }
+
+            return Http::response($this->payload(['temperature_2m' => [15.5, 16.1]]));
+        }]);
+
+        $this->freezeTime(function () use ($weather, &$newerAttempt): void {
+            $this->assertSame(0, $weather->refreshAll());
+            Http::assertSentCount(2);
+            $this->actingAs($this->owner)->getJson($this->siteUrl().'/weather')->assertOk()
+                ->assertJsonPath('last_success_at', $newerAttempt)
+                ->assertJsonPath('hourly.0.temperature_2m', 15.5);
+        });
+    }
+
+    public function test_unexpected_fetch_exception_is_reported_and_recorded(): void
+    {
+        Exceptions::fake();
+        $exception = new \LogicException('Unexpected forecast failure');
+        Http::fake(['https://api.open-meteo.com/v1/forecast*' => static fn () => throw $exception]);
+
+        $this->freezeTime(function (): void {
+            $this->artisan(self::COMMAND)->assertFailed();
+            $this->actingAs($this->owner)->getJson($this->siteUrl().'/weather')->assertOk()
+                ->assertJsonPath('last_failure_at', now('Asia/Tokyo')->format('Y-m-d H:i:s.u'))
+                ->assertJsonPath('last_success_at', null)
+                ->assertJsonPath('last_fetch_succeeded', false)
+                ->assertJsonPath('hourly', []);
+        });
+        Exceptions::assertReported(fn (\LogicException $reported): bool => $reported === $exception);
+    }
+
     public function test_command_is_scheduled_hourly(): void
     {
         $events = collect(app(Schedule::class)->events())
@@ -277,6 +354,16 @@ final class SiteWeatherTest extends TestCase
     private function createSite(array $coordinates): Site
     {
         return Site::query()->create(['user_id' => $this->owner->getKey(), 'name' => '拠点'] + $coordinates);
+    }
+
+    private function createZone(Site $site, string $cultivationType = Zone::ORCHID_CULTIVATION_TYPE): Zone
+    {
+        return Zone::query()->create([
+            'site_id' => $site->getKey(),
+            'user_id' => $this->owner->getKey(),
+            'name' => '置き場',
+            'cultivation_type' => $cultivationType,
+        ]);
     }
 
     private function siteUrl(): string
