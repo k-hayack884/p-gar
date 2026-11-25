@@ -15,6 +15,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 final class WateringProposalTest extends TestCase
@@ -84,6 +85,51 @@ final class WateringProposalTest extends TestCase
             ->assertJsonPath('evidence.guideline.source', null)
             ->assertJsonPath('uncertainty', 'カテゴリ別の基準は未確認です。洋ラン一般の目安として鉢内の乾きに沿って判断しています。')
             ->assertJsonFragment(['category_guideline']);
+    }
+
+    #[DataProvider('generalOrchidWateringCases')]
+    public function test_unidentified_and_other_orchid_have_the_same_watering_action_and_due_date(
+        ?string $dryness,
+        ?string $growth,
+        string $exposure,
+        ?string $rainExposure,
+        bool $rainForecast,
+    ): void {
+        $this->zone->update(['exposure' => $exposure, 'rain_exposure' => $rainExposure]);
+        if ($dryness !== null) {
+            $this->observe($dryness, $growth);
+        }
+        if ($rainForecast) {
+            DB::table('site_weather_forecasts')->insert([
+                'site_id' => $this->site->getKey(),
+                'last_success_at' => '2026-11-24 22:00:00',
+                'hourly' => json_encode([
+                    ['time' => '2026-11-25T02:00', 'precipitation' => 1, 'relative_humidity_2m' => 80],
+                ], JSON_THROW_ON_ERROR),
+            ]);
+        }
+
+        $this->plant->update(['category' => 'other_orchid']);
+        $general = $this->getJson($this->endpoint)->assertOk()
+            ->assertJsonStructure(['action', 'due_on']);
+
+        $this->plant->update(['category' => 'unidentified']);
+        $this->getJson($this->endpoint)->assertOk()
+            ->assertJsonPath('action', $general->json('action'))
+            ->assertJsonPath('due_on', $general->json('due_on'));
+        Http::assertNothingSent();
+    }
+
+    public static function generalOrchidWateringCases(): array
+    {
+        return [
+            'dry indoors' => ['乾いている', null, 'indoor', null, false],
+            'wet indoors' => ['まだ湿っている', null, 'indoor', null, false],
+            'dormant and dry indoors' => ['乾いている', '休眠中', 'indoor', null, false],
+            'no observation indoors' => [null, null, 'indoor', null, false],
+            'dry outdoors with rain forecast' => ['乾いている', null, 'outdoor_shade', 'exposed', true],
+            'dry outdoors with rain forecast and unknown exposure' => ['乾いている', null, 'outdoor_shade', null, true],
+        ];
     }
 
     public function test_observed_dormancy_and_wetness_defer_watering(): void
