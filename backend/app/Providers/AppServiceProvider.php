@@ -2,11 +2,13 @@
 
 namespace App\Providers;
 
+use App\Application\Services\Orchid\PhotoAnalysisClient;
 use App\Domain\Repositories\Auth\AuthRepositoryInterface;
 use App\Domain\Repositories\PlantRepositoryInterface;
 use App\Domain\Repositories\SiteRepositoryInterface;
 use App\Domain\Repositories\WorkLogRepositoryInterface;
 use App\Domain\Repositories\ZoneRepositoryInterface;
+use App\Infrastructure\Clients\GeminiPhotoClient;
 use App\Infrastructure\Models\Plant;
 use App\Infrastructure\Models\Site;
 use App\Infrastructure\Models\WorkLog;
@@ -31,6 +33,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(ZoneRepositoryInterface::class, ZoneEloquentRepository::class);
         $this->app->bind(PlantRepositoryInterface::class, PlantEloquentRepository::class);
         $this->app->bind(WorkLogRepositoryInterface::class, WorkLogEloquentRepository::class);
+        $this->app->bind(PhotoAnalysisClient::class, GeminiPhotoClient::class);
     }
 
     /**

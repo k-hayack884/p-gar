@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Orchid\MoveController;
 use App\Http\Controllers\Orchid\ObservationController;
+use App\Http\Controllers\Orchid\PhotoAnalysisController;
 use App\Http\Controllers\Orchid\PhotoController;
 use App\Http\Controllers\Orchid\PlantController;
 use App\Http\Controllers\Orchid\SiteWeatherController;
@@ -25,4 +26,8 @@ Route::prefix('orchid')->middleware('auth:sanctum')->group(function (): void {
     Route::post('/plants/{plantId}/moves', [MoveController::class, 'store'])->whereNumber('plantId');
     Route::post('/plants/{plantId}/observations', [ObservationController::class, 'store'])->whereNumber('plantId');
     Route::post('/plants/{plantId}/photos', [PhotoController::class, 'store'])->whereNumber('plantId');
+    Route::post('/plants/{plantId}/photos/{photoId}/analyses', [PhotoAnalysisController::class, 'store'])
+        ->whereNumber(['plantId', 'photoId']);
+    Route::patch('/plants/{plantId}/photos/{photoId}/analyses/{analysisId}', [PhotoAnalysisController::class, 'update'])
+        ->whereNumber(['plantId', 'photoId', 'analysisId']);
 });

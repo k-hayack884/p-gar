@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    'orchid_photo_gemini' => [
+        'key' => env('ORCHID_PHOTO_GEMINI_API_KEY'),
+        'model' => env('ORCHID_PHOTO_GEMINI_MODEL'),
+    ],
+
 ];
