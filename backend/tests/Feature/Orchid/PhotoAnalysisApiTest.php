@@ -3,11 +3,13 @@
 namespace Tests\Feature\Orchid;
 
 use App\Infrastructure\Models\OrchidPhotoAnalysis;
+use App\Infrastructure\Models\Photo;
 use App\Infrastructure\Models\Plant;
 use App\Infrastructure\Models\Site;
 use App\Infrastructure\Models\User;
 use App\Infrastructure\Models\Zone;
 use Database\Factories\UserFactory;
+use GuzzleHttp\Exception\RequestException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
@@ -15,6 +17,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class PhotoAnalysisApiTest extends TestCase
@@ -123,6 +126,7 @@ class PhotoAnalysisApiTest extends TestCase
         Log::shouldNotHaveReceived('error');
         Log::shouldNotHaveReceived('warning');
         $this->assertDatabaseHas('orchid_photo_analyses', ['id' => $existing, 'original_response' => $original, 'failure_reason' => null]);
+        $this->assertEquals($visible, OrchidPhotoAnalysis::query()->whereKey($existing)->firstOrFail()->getAttribute('findings'));
         $this->assertDatabaseCount('photos', 1);
         $this->assertDatabaseCount('observations', 1);
         Storage::disk('local')->assertExists($photo['path']);
@@ -171,6 +175,101 @@ class PhotoAnalysisApiTest extends TestCase
         $this->assertDatabaseCount('orchid_photo_analyses', 1);
     }
 
+    public function test_transfer_failure_is_recorded_without_disclosing_provider_details(): void
+    {
+        config(['app.debug' => true]);
+        $log = Log::spy();
+        Http::fake(function (Request $request) {
+            throw new RequestException('cURL error 56: receive failure for '.$request->url(), $request->toPsrRequest());
+        });
+        $photo = $this->upload($this->plant);
+
+        $id = $this->postJson($this->endpoint($this->plant, $photo['id']))
+            ->assertStatus(502)->assertJsonPath('failure_reason', 'connection_error')
+            ->assertDontSee('fixture-model')->assertDontSee('generativelanguage.googleapis.com')
+            ->assertDontSee($this->credential)->json('id');
+
+        $this->assertDatabaseCount('orchid_photo_analyses', 1);
+        $this->assertDatabaseHas('orchid_photo_analyses', [
+            'id' => $id, 'photo_id' => $photo['id'], 'failure_reason' => 'connection_error',
+            'findings' => null, 'original_response' => null,
+        ]);
+        $log->shouldNotHaveReceived('error');
+        $log->shouldNotHaveReceived('warning');
+        $log->shouldNotHaveReceived('log');
+    }
+
+    public function test_photo_must_belong_to_the_user_and_be_attached_to_an_orchid_plant(): void
+    {
+        $this->fakeFindings($this->findings());
+        $photo = $this->upload($this->plant);
+        $image = Photo::query()->findOrFail($photo['id']);
+        $endpoint = $this->endpoint($this->plant, $photo['id']);
+
+        $this->plant->update(['category' => 'tomato']);
+        $this->postJson($endpoint)->assertNotFound();
+        $this->plant->update(['category' => 'unidentified']);
+
+        $image->update(['user_id' => UserFactory::new()->createOne()->getKey()]);
+        $this->postJson($endpoint)->assertNotFound();
+        $image->update(['user_id' => $this->owner->getKey(), 'imageable_type' => 'zone']);
+        $this->postJson($endpoint)->assertNotFound();
+
+        Http::assertNothingSent();
+        $this->assertDatabaseEmpty('orchid_photo_analyses');
+    }
+
+    public function test_failed_analysis_cannot_be_corrected(): void
+    {
+        Http::fake(['*' => Http::response([], 503)]);
+        $photo = $this->upload($this->plant);
+        $endpoint = $this->endpoint($this->plant, $photo['id']);
+        $id = $this->postJson($endpoint)->assertStatus(502)->json('id');
+
+        $this->patchJson("$endpoint/$id", [
+            'label_candidates' => [], 'new_roots' => '新根', 'leaves' => null, 'potting_medium' => null,
+        ])->assertNotFound();
+        $this->assertDatabaseHas('orchid_photo_analyses', ['id' => $id, 'correction' => null]);
+        Http::assertSentCount(1);
+    }
+
+    #[DataProvider('invalidFindings')]
+    public function test_invalid_findings_are_recorded_as_failure(array $overrides): void
+    {
+        $this->fakeFindings([...$this->findings(), ...$overrides]);
+        $photo = $this->upload($this->plant);
+
+        $id = $this->postJson($this->endpoint($this->plant, $photo['id']))
+            ->assertStatus(502)->assertJsonPath('failure_reason', 'invalid_response')->json('id');
+
+        $this->assertDatabaseHas('orchid_photo_analyses', [
+            'id' => $id, 'failure_reason' => 'invalid_response', 'findings' => null, 'original_response' => null,
+        ]);
+    }
+
+    public static function invalidFindings(): array
+    {
+        return [
+            'visible with question' => [['pot_center_moisture_visible' => true]],
+            'hidden without question' => [['pot_center_moisture_question' => null]],
+            'unexpected category' => [['category' => 'unidentified']],
+            'too many candidates' => [['label_candidates' => array_fill(0, 21, '蘭')]],
+        ];
+    }
+
+    public function test_non_image_is_rejected_without_sending_a_request(): void
+    {
+        $this->fakeFindings($this->findings());
+        $photo = $this->upload($this->plant);
+        Storage::disk('local')->put($photo['path'], 'plain text');
+
+        $id = $this->postJson($this->endpoint($this->plant, $photo['id']))
+            ->assertUnprocessable()->assertJsonPath('failure_reason', 'image_unavailable')->json('id');
+
+        Http::assertNothingSent();
+        $this->assertDatabaseHas('orchid_photo_analyses', ['id' => $id, 'failure_reason' => 'image_unavailable']);
+    }
+
     private function plantFor(User $user): Plant
     {
         $site = Site::query()->create(['user_id' => $user->id, 'name' => '拠点']);
@@ -209,9 +308,15 @@ class PhotoAnalysisApiTest extends TestCase
     private function fakeFindings(array $findings): string
     {
         $original = json_encode($findings, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-        Http::fake(['*' => Http::response([
-            'candidates' => [['content' => ['parts' => [['text' => $original]]]]],
-        ])]);
+        Http::fake(function (Request $request, array $options) use ($original) {
+            $this->assertSame(30, $options['timeout']);
+            $this->assertSame(5, $options['connect_timeout']);
+            $this->assertFalse($options['allow_redirects']);
+
+            return Http::response([
+                'candidates' => [['content' => ['parts' => [['text' => $original]]]]],
+            ]);
+        });
 
         return $original;
     }

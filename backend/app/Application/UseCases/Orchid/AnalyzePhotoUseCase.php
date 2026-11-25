@@ -35,7 +35,7 @@ final readonly class AnalyzePhotoUseCase
 
     private function ownedPhoto(UserId $userId, int $plantId, int $photoId): Photo
     {
-        Plant::query()->where('user_id', $userId->value)->findOrFail($plantId);
+        Plant::orchidQuery()->where('user_id', $userId->value)->findOrFail($plantId);
 
         return Photo::query()
             ->where('user_id', $userId->value)

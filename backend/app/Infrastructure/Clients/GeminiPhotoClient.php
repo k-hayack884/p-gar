@@ -3,7 +3,9 @@
 namespace App\Infrastructure\Clients;
 
 use App\Application\Services\Orchid\PhotoAnalysisClient;
+use GuzzleHttp\Exception\TransferException;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use stdClass;
@@ -46,7 +48,7 @@ PROMPT],
                     ]]],
                     'generationConfig' => ['responseMimeType' => 'application/json'],
                 ]);
-        } catch (ConnectionException) {
+        } catch (ConnectionException|TransferException|HttpClientException) {
             return ['failure_reason' => 'connection_error'];
         }
 
