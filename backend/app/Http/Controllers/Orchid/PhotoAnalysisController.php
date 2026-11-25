@@ -13,6 +13,15 @@ final class PhotoAnalysisController extends Controller
 {
     public function __construct(private readonly AnalyzePhotoUseCase $photos) {}
 
+    public function show(Request $request, int $plantId, int $photoId): JsonResponse
+    {
+        return response()->json($this->photos->latest(
+            new UserId((int) $request->user()?->getAuthIdentifier()),
+            $plantId,
+            $photoId,
+        ));
+    }
+
     public function store(Request $request, int $plantId, int $photoId): JsonResponse
     {
         $analysis = $this->photos->analyze(new UserId((int) $request->user()?->getAuthIdentifier()), $plantId, $photoId);

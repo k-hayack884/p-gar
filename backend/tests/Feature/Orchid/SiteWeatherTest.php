@@ -282,6 +282,18 @@ final class SiteWeatherTest extends TestCase
         $this->assertDatabaseHas('site_weather_forecasts', ['site_id' => $other->getKey()]);
     }
 
+    public function test_forecast_ignores_sites_with_only_a_foreign_orchid_zone(): void
+    {
+        $site = $this->createSite(['latitude' => 40, 'longitude' => 140]);
+        $this->createZone($site)->update(['user_id' => UserFactory::new()->create()->getKey()]);
+        Http::fake(['https://api.open-meteo.com/v1/forecast*' => Http::response($this->payload())]);
+
+        $this->artisan(self::COMMAND)->assertSuccessful();
+
+        Http::assertSentCount(1);
+        $this->assertDatabaseMissing('site_weather_forecasts', ['site_id' => $site->getKey()]);
+    }
+
     public function test_forecast_is_discarded_if_coordinates_change_during_fetch(): void
     {
         Http::fake(['https://api.open-meteo.com/v1/forecast*' => function () {

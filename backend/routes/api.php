@@ -26,6 +26,8 @@ Route::prefix('orchid')->middleware('auth:sanctum')->group(function (): void {
     Route::post('/plants/{plantId}/moves', [MoveController::class, 'store'])->whereNumber('plantId');
     Route::post('/plants/{plantId}/observations', [ObservationController::class, 'store'])->whereNumber('plantId');
     Route::post('/plants/{plantId}/photos', [PhotoController::class, 'store'])->whereNumber('plantId');
+    Route::get('/plants/{plantId}/photos/{photoId}/analyses', [PhotoAnalysisController::class, 'show'])
+        ->whereNumber(['plantId', 'photoId']);
     Route::post('/plants/{plantId}/photos/{photoId}/analyses', [PhotoAnalysisController::class, 'store'])
         ->whereNumber(['plantId', 'photoId']);
     Route::patch('/plants/{plantId}/photos/{photoId}/analyses/{analysisId}', [PhotoAnalysisController::class, 'update'])

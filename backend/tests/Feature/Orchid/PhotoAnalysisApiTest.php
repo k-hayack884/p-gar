@@ -175,6 +175,57 @@ class PhotoAnalysisApiTest extends TestCase
         $this->assertDatabaseCount('orchid_photo_analyses', 1);
     }
 
+    public function test_latest_success_applies_corrections_and_exposes_the_last_failure(): void
+    {
+        $this->fakeFindings($this->findings());
+        $photo = $this->upload($this->plant);
+        $endpoint = $this->endpoint($this->plant, $photo['id']);
+        $this->getJson($endpoint)->assertOk()->assertJsonPath('effective_findings', null)
+            ->assertJsonPath('last_attempt_failed', false);
+        $this->postJson($endpoint)->assertCreated();
+        $analysis = OrchidPhotoAnalysis::query()->create([
+            'photo_id' => $photo['id'], 'findings' => $this->findings(),
+            'correction' => ['leaves' => null, 'new_roots' => '新根'],
+            'original_response' => 'raw',
+        ]);
+        OrchidPhotoAnalysis::query()->create(['photo_id' => $photo['id'], 'failure_reason' => 'provider_error']);
+
+        $this->getJson($endpoint)->assertOk()
+            ->assertJsonPath('findings.leaves', '緑色の葉')
+            ->assertJsonPath('correction.new_roots', '新根')
+            ->assertJsonPath('effective_findings.new_roots', '新根')
+            ->assertJsonPath('effective_findings.leaves', null)
+            ->assertJsonPath('effective_findings.label_candidates', ['蘭'])
+            ->assertJsonPath('analyzed_at', $analysis->created_at->toJSON())
+            ->assertJsonPath('last_attempt_failed', true)
+            ->assertJsonPath('failure_reason', 'provider_error')
+            ->assertJsonMissingPath('original_response');
+        $this->getJson($this->endpoint($this->plantFor($this->owner), $photo['id']))->assertNotFound();
+        $this->plant->update(['category' => 'tomato']);
+        $this->getJson($endpoint)->assertNotFound();
+    }
+
+    #[DataProvider('analysisOperations')]
+    public function test_foreign_plant_is_rejected_even_if_the_photo_belongs_to_the_caller(string $method): void
+    {
+        $this->fakeFindings($this->findings());
+        $photo = $this->upload($this->plant);
+        $endpoint = $this->endpoint($this->plant, $photo['id']);
+        $id = $this->postJson($endpoint)->assertCreated()->json('id');
+        $this->plant->update(['user_id' => UserFactory::new()->create()->getKey()]);
+
+        $this->json($method, $method === 'PATCH' ? "$endpoint/$id" : $endpoint, [
+            'label_candidates' => [], 'new_roots' => '新根', 'leaves' => null, 'potting_medium' => null,
+        ])->assertNotFound();
+        Http::assertSentCount(1);
+        $this->assertDatabaseHas('orchid_photo_analyses', ['id' => $id, 'correction' => null]);
+    }
+
+    public static function analysisOperations(): array
+    {
+        return [['GET'], ['POST'], ['PATCH']];
+    }
+
     public function test_transfer_failure_is_recorded_without_disclosing_provider_details(): void
     {
         config(['app.debug' => true]);

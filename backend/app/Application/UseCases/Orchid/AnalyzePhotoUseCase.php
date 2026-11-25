@@ -21,6 +21,24 @@ final readonly class AnalyzePhotoUseCase
         return OrchidPhotoAnalysis::query()->create(['photo_id' => $photo->getKey(), ...$outcome]);
     }
 
+    public function latest(UserId $userId, int $plantId, int $photoId): array
+    {
+        $photo = $this->ownedPhoto($userId, $plantId, $photoId);
+        $query = OrchidPhotoAnalysis::query()->where('photo_id', $photo->getKey())->latest('id');
+        $last = $query->first();
+        $failure = $last?->getAttribute('failure_reason');
+        $success = $failure === null ? $last : $query->whereNull('failure_reason')->first();
+
+        return [
+            'findings' => $success?->getAttribute('findings'),
+            'correction' => $success?->getAttribute('correction'),
+            'effective_findings' => $success?->effectiveFindings(),
+            'analyzed_at' => $success?->getAttribute('created_at'),
+            'last_attempt_failed' => $failure !== null,
+            'failure_reason' => $failure,
+        ];
+    }
+
     /** @param array<string, mixed> $correction */
     public function correct(UserId $userId, int $plantId, int $photoId, int $analysisId, array $correction): OrchidPhotoAnalysis
     {

@@ -22,6 +22,16 @@ cron と同じユーザー・実行環境で、アプリのディレクトリか
 - `last_failure_at` は最後に取得に失敗した時刻。`last_fetch_succeeded` が `false` なら直近の取得は失敗している。
 - `last_fetch_succeeded` が `null` なら取得結果の記録がない。拠点の座標、洋蘭の置き場、cron の実行ログを確認する。
 
+## 失敗の見方
+
+cron の標準出力と標準エラーを保存するには、アプリと PHP のパスに加え、サービスユーザーが書き込めるログファイルのパスを指定する。
+
+```cron
+* * * * * (cd <backend-directory> && <php-cli> artisan schedule:run) >> <cron-log-file> 2>&1
+```
+
+cron のログで起動時刻と実行エラーを確認する。Laravel がファイルへ記録する設定の場合は、`storage/logs/` 内の設定に対応するログを開き、取得失敗の時刻付近を確認する。
+
 ## 停止する
 
 このアプリ専用に追加した cron 行を `crontab -e` で削除またはコメントアウトする。同じ `schedule:run` を他の処理も使っている場合は、cron を維持し、天気取得のスケジュール登録を外したアプリをデプロイする。
