@@ -7,11 +7,14 @@ use App\Infrastructure\Models\Observation;
 use App\Infrastructure\Models\Plant;
 use App\Infrastructure\Models\Site;
 use App\Infrastructure\Models\User;
+use App\Infrastructure\Models\WorkLog;
 use App\Infrastructure\Models\Zone;
 use Database\Factories\UserFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 final class RepottingProposalTest extends TestCase
@@ -86,12 +89,21 @@ final class RepottingProposalTest extends TestCase
             ->assertJsonPath('status', '経過観察')
             ->assertJsonPath('evidence.season.month_jst', 11)
             ->assertJsonPath('evidence.guideline.source.provisional', true)
+            ->assertJsonPath('evidence.guideline.status', '暫定案')
+            ->assertJsonPath('uncertainty', null)
+            ->assertJsonStructure(['evidence' => [
+                'guideline' => ['category', 'status', 'source'], 'observation' => ['record', 'used', 'fields'],
+                'work_history' => ['previous_repotting_id', 'previous_repotting_at'], 'season' => ['date_jst', 'month_jst'],
+            ]])
             ->assertJsonPath('evidence.observation.record', null)
             ->assertJsonPath('evidence.work_history.previous_repotting_at', null);
-        foreach (['previous_repotting', 'new_root_growth', 'root_crowding', 'flowering', 'medium_degradation'] as $field) {
+        foreach (['previous_repotting', 'new_root_growth', 'root_crowding', 'root_damage', 'flowering', 'medium_degradation'] as $field) {
             $this->assertContains($field, $first->json('unconfirmed'));
         }
+        $calculatedAt = DB::table('orchid_repotting_proposals')->value('calculated_at');
+        $this->travel(1)->minutes();
         $this->getJson($this->endpoint)->assertExactJson($first->json());
+        $this->assertSame($calculatedAt, DB::table('orchid_repotting_proposals')->value('calculated_at'));
         $this->assertDatabaseCount('orchid_repotting_proposals', 1);
         Http::assertNothingSent();
     }
@@ -104,6 +116,8 @@ final class RepottingProposalTest extends TestCase
             'new_growth' => '新根が伸びている', 'flowering' => '開花中', 'medium_degradation' => '劣化あり',
         ]);
         $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '経過観察');
+        $observation->update(['flowering' => null]);
+        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '準備');
         $observation->update(['flowering' => '花後']);
         $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '適期');
         $observation->update(['medium_degradation' => '劣化なし']);
@@ -131,8 +145,11 @@ final class RepottingProposalTest extends TestCase
             ->assertJsonPath('reasons.0.type', 'guideline');
         $this->plant->update(['category' => 'other_orchid']);
         $general = $this->getJson($this->endpoint)->assertOk()
-            ->assertJsonPath('evidence.guideline.source', null)->assertJsonFragment(['category_guideline'])
+            ->assertJsonPath('evidence.guideline.source', null)
+            ->assertJsonPath('evidence.guideline.status', '未確認')->assertJsonFragment(['category_guideline'])
             ->assertJsonPath('reasons.0.type', 'observation');
+        $this->assertIsString($general->json('uncertainty'));
+        $this->assertStringContainsString('基準は無い', $general->json('uncertainty'));
         $this->plant->update(['category' => 'unidentified']);
         $this->getJson($this->endpoint)->assertExactJson($general->json());
     }
@@ -149,6 +166,150 @@ final class RepottingProposalTest extends TestCase
             $this->assertNotEmpty($guideline['timing']);
             $this->assertNotEmpty($guideline['cycle']);
         }
+    }
+
+    public function test_observations_are_scoped_to_the_plant_and_ordered_by_time_then_id(): void
+    {
+        $foreign = UserFactory::new()->create();
+        foreach ([$foreign, $this->owner] as $owner) {
+            $other = Plant::query()->create([
+                'user_id' => $owner->getKey(), 'zone_id' => $this->zone->getKey(),
+                'name' => '別の株', 'category' => 'cattleya',
+            ]);
+            $this->observe('2026-11-25 01:25:00', ['flowering' => '開花中'], $other);
+        }
+
+        $this->observe('2026-11-25 01:31:00', ['flowering' => '開花中']);
+        $this->observe('2026-11-25 01:10:00', ['flowering' => '開花中']);
+        $winner = $this->observe('2026-11-25 01:10:00', ['flowering' => '花後']);
+        $this->observe('2026-11-25 01:00:00', ['flowering' => '開花中']);
+
+        $this->getJson($this->endpoint)->assertOk()
+            ->assertJsonPath('evidence.observation.record.id', $winner->getKey())
+            ->assertJsonPath('evidence.observation.fields.flowering.id', $winner->getKey())
+            ->assertJsonPath('evidence.observation.fields.flowering.value', '花後');
+    }
+
+    public function test_fields_use_independent_observation_dates_after_repotting(): void
+    {
+        $this->plant->update(['category' => 'cattleya']);
+        $this->postJson($this->historyEndpoint(), ['worked_at' => '2026-11-24 08:00:00'])->assertCreated();
+        $this->observe('2026-11-24 08:00:00', ['flowering' => '花後']);
+        $degradation = $this->observe('2026-11-24 09:00:00', ['medium_degradation' => '　劣化あり　']);
+        $this->observe('2026-11-25 00:00:00', ['new_growth' => '新根が出始めた']);
+        $latest = $this->observe('2026-11-25 01:00:00', ['pot_dryness' => '乾いた']);
+        $response = $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '準備')
+            ->assertJsonPath('evidence.observation.record.id', $latest->getKey())
+            ->assertJsonPath('evidence.observation.fields.medium_degradation.id', $degradation->getKey())
+            ->assertJsonPath('evidence.observation.fields.medium_degradation.observed_at', '2026-11-24 09:00:00')
+            ->assertJsonPath('evidence.observation.fields.new_growth.observed_at', '2026-11-25 00:00:00')
+            ->assertJsonMissingPath('evidence.observation.fields.flowering');
+        $this->assertStringContainsString('2026-11-24 09:00:00', implode(' ', array_column($response->json('reasons'), 'text')));
+    }
+
+    public function test_history_and_proposal_ignore_logs_outside_the_repotting_scope(): void
+    {
+        $valid = $this->postJson($this->historyEndpoint(), ['worked_at' => '2026-11-20'])->assertCreated();
+        foreach ([
+            ['user_id' => UserFactory::new()->create()->getKey()],
+            ['work_type' => 'watering'],
+            ['loggable_type' => 'zone'],
+        ] as $override) {
+            $this->createLog($override);
+        }
+        $this->getJson($this->historyEndpoint())->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $valid->json('id'));
+        $this->getJson($this->endpoint)->assertOk()
+            ->assertJsonPath('evidence.work_history.previous_repotting_id', $valid->json('id'));
+    }
+
+    public function test_uuid_collision_outside_repotting_scope_returns_conflict_without_leaking_memo(): void
+    {
+        $other = Plant::query()->create([
+            'user_id' => $this->owner->getKey(), 'zone_id' => $this->zone->getKey(),
+            'name' => '別の株', 'category' => 'cattleya',
+        ]);
+        foreach ([
+            ['user_id' => UserFactory::new()->create()->getKey()],
+            ['loggable_id' => $other->getKey()],
+            ['work_type' => 'watering'],
+        ] as $override) {
+            $uuid = (string) Str::uuid();
+            $this->createLog($override + ['client_uuid' => $uuid]);
+            $this->postJson($this->historyEndpoint(), ['worked_at' => '2026-11-24', 'client_uuid' => $uuid])
+                ->assertConflict()->assertDontSee('非公開メモ');
+        }
+        $this->assertDatabaseCount('work_logs', 3);
+    }
+
+    public function test_memo_is_limited_to_five_hundred_characters(): void
+    {
+        $this->postJson($this->historyEndpoint(), ['worked_at' => '2026-11-24', 'memo' => str_repeat('蘭', 501)])
+            ->assertUnprocessable()->assertJsonValidationErrors('memo');
+        $this->assertDatabaseEmpty('work_logs');
+        $this->postJson($this->historyEndpoint(), ['worked_at' => '2026-11-24', 'memo' => str_repeat('蘭', 500)])
+            ->assertCreated();
+    }
+
+    public function test_exceeded_sourced_cycle_is_preparation_unless_flowering(): void
+    {
+        $this->plant->update(['category' => 'cattleya']);
+        $this->postJson($this->historyEndpoint(), ['worked_at' => '2024-01-01'])->assertCreated();
+        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '経過観察');
+
+        $this->travelTo(Carbon::parse('2027-01-02', 'Asia/Tokyo'));
+        $overdue = $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '準備');
+        $reason = collect($overdue->json('reasons'))->firstWhere('sources', $overdue->json('evidence.guideline.source.sources'));
+        $this->assertNotEmpty($reason['sources']);
+        $this->assertStringContainsString('鉢詰まり', $reason['text']);
+
+        $this->plant->update(['category' => 'phalaenopsis']);
+        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '経過観察');
+        $this->plant->update(['category' => 'cattleya']);
+        $this->observe('2027-01-01 10:00:00', ['flowering' => '開花中']);
+        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '経過観察');
+    }
+
+    public function test_furan_medium_and_zygopetalum_root_growth_have_distinct_rules(): void
+    {
+        $this->plant->update(['category' => 'furan']);
+        $observation = $this->observe('2026-11-25 01:00:00', [
+            'new_growth' => '新根が出始めた', 'flowering' => '開花していない', 'medium_degradation' => '傷んでいる',
+        ]);
+        $response = $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '準備');
+        $this->assertContains('growing_medium', $response->json('unconfirmed'));
+        $this->plant->update(['growing_medium' => 'sphagnum']);
+        $response = $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '適期');
+        $this->assertNotContains('growing_medium', $response->json('unconfirmed'));
+
+        $this->plant->update(['category' => 'zygopetalum']);
+        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '準備');
+        foreach (['　劣化なし　', '　劣化していない　'] as $term) {
+            $observation->update(['medium_degradation' => $term]);
+            $response = $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '準備')
+                ->assertJsonPath('reasons.0.type', 'guideline');
+            $this->assertNotContains('medium_degradation', $response->json('unconfirmed'));
+        }
+    }
+
+    private function observe(string $date, array $fields, ?Plant $plant = null): Observation
+    {
+        return Observation::query()->create([
+            'plant_id' => ($plant ?? $this->plant)->getKey(),
+            'observed_at' => $date,
+        ] + $fields);
+    }
+
+    private function createLog(array $attributes): void
+    {
+        WorkLog::query()->create($attributes + [
+            'user_id' => $this->owner->getKey(),
+            'loggable_type' => 'plant',
+            'loggable_id' => $this->plant->getKey(),
+            'work_type' => 'repotting',
+            'worked_at' => '2026-11-24 19:00:00',
+            'memo' => '非公開メモ',
+        ]);
     }
 
     private function historyEndpoint(): string

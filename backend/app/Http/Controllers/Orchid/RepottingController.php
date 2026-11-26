@@ -36,7 +36,7 @@ final class RepottingController extends Controller
         $user = $this->owner($request, $plantId);
         $attributes = $request->validate([
             'worked_at' => ['required', 'date'],
-            'memo' => ['nullable', 'string'],
+            'memo' => ['nullable', 'string', 'max:500'],
             'client_uuid' => ['nullable', 'uuid'],
         ]);
         $attributes['worked_at'] = Carbon::parse($attributes['worked_at'], JapanTime::TIMEZONE)
