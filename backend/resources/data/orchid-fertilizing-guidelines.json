@@ -1,0 +1,328 @@
+{
+  "phalaenopsis": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "指定肥料を使う際の共通基準\n\n以下は殿から指定された製品を優先するための資料。**施肥は各カテゴリの生育期と休止期を優先**し、同時に複数製品を重ねて標準量ずつ与える計画にはしない。以下の製品別用量はそれぞれ独立したメーカーの例であり、併用の処方ではない。とくに効き続ける被覆肥料と液肥の重複量は未検証。指定以外の従来の施肥例は参考資料として残し、混ぜて使わない。\n\n### 肥料の一覧\n\n| 区分 | 指定製品・N:P:K | 適用方法と確認事項 |\n| --- | --- | --- |\n| 固形 | 東商「洋ランの肥料」500g：4:6:2 | [東商の製品紹介](https://www.10-40.jp/column_jp/detail.php?co=212)で500gの成分を確認。下表の[東商の相談回答](https://www.10-40.jp/faq/)は同名肥料への個別回答で、製品写真から粒の大きさを確定できないため、手元の500gの表示量と照合して採用する。類似名の1kg・2kg「洋らん肥料」は4:7:2で別製品。 |\n| 固形 | 日清ガーデンメイト「洋らんの肥料」2:12:7 | [公式製品ページ](https://gardenmate.net/hanasenyou)で成分を確認。用量・交換間隔は画像表示であり本文から確実に読み取れなかったため、手元の袋の洋ラン向け表示を確認する。花用だからといって自動的に併用・増量しない。 |\n| 被覆固形 | モルコート 13:13:13 | [生産者の製品情報](https://mukoyama.jp/products/molcoat/)は鉢表面に均一に置く例を示す。180日型等の違いと鉢サイズを確認する。バーク基準で、ミズゴケは基準量の半分。次表を参照。6〜9か月かけて溶出し、掲載製品は年1回で追肥不要という説明。 |\n| 液体 | ハイポネックス「洋ランの液肥」6:6:6 | [メーカーの種類別使用表](https://www.hyponex.co.jp/products/yoran-ekihi/)を下表に転記。株元に与え、植え替え後2〜3週間から。小型株や特殊な休眠性ランはカテゴリの生育状態と個体差を優先する。 |\n| 液体 | 「ハイポネックス原液」6:10:5 | [メーカー](https://www.hyponex.co.jp/products/products-637/)は洋ラン一般に1,000倍・週1回を例示。植え替え後2〜3週間から。カテゴリ別のより控えめな資料例もあり、個体や製品ラベルに合わせる。洋ランの液肥6:6:6と**別製品**。 |\n| 液体 | ガビオタNeo 9:29:17 | [農林水産省の肥料登録](https://www.maff.go.jp/j/syouan/nouan/kome/k_hiryo/h20_kokuzi/attach/pdf/R7-new-16.pdf)で成分を確認。殿からの指定により2,000倍・週1回を基準とする。施肥時期は個別の製品情報がないため、各カテゴリの通常の生育期・休眠期に合わせる暫定的な扱いとする。株元への施用や葉面散布の可否は未確認のため容器表示を確認する。倍率・頻度は殿からの情報であり、農水省の資料は成分の出典。 |\n\n**東商の参考例**: メーカー相談回答ではミディ胡蝶蘭4〜5号に1粒を5〜6月に月1回、カトレア・ミニカトレア・パフィオペディラム4号に1〜2粒を5〜7月に月1回、オンシジウム・エピデンドラム4号に1〜2粒を5〜6月に月1回、キンギアナム系等4号に1〜2粒を4月中旬〜6月に月1回とする。各製品の粒サイズ・ラベルとの一致を確認できる場合の参考で、上記500g製品の確定用量として扱わない。\n\n**モルコートのメーカー例**（バーク植え、標準使用量。ミズゴケ植えはその半量）:\n\n| 対象 | 鉢の大きさ | 使用量 |\n| --- | --- | --- |\n| シンビジウム | 4号 / 6号 / 7号 | 7g / 15g / 18g |\n| コチョウラン、カトレア、オンシジウム、デンドロビウム、パフィオペディラム、エピデンドラム、彗星蘭など | 3号 / 4号 / 5号 | 1g / 2g / 3g |\n\n対象欄は製造元に明示された例。フウラン、裸根のバンダなど、対象・植え方が異なる株への量は確認できていない。被覆期間、施用後の経過、鉢内に残る肥料を記録する。\n\n**「洋ランの液肥」6:6:6 のメーカー使用表**（2Lの水に加える量。株元施用、週1回）:\n\n| メーカーの対象 | 施肥時期 | 希釈 | 水2Lあたり |\n| --- | --- | --- | --- |\n| シンビジウム | 3〜9月 | 500倍 | 4mL |\n| デンドロビウム・ノビル系 | 3〜7月 | 1,000倍 | 2mL |\n| オンシジウム | 4〜6月、9〜10月 | 1,000倍 | 2mL |\n| カトレア | 4〜6月 | 2,000倍 | 1mL |\n| コチョウラン | 4〜6月、9〜10月 | 2,000倍 | 1mL |\n| その他の洋ラン | 4〜6月、9〜10月 | 2,000倍 | 1mL |\n\nメーカーの「その他」は幅広い総称であり、18カテゴリそれぞれの試験済み処方を意味しない。休眠性のカタセタム、裸根のバンダ、フウラン等は個別の栽培条件や実際の表示を確認し、一律に週1回を適用しない。葉面散布の濃度としては使用しない。\n\n### 葉・マグネシウム・アンプルの使い分け\n\n- **葉への補助**: [ハイポネックス「速効スプレー液」](https://www.hyponex.co.jp/products/products-595/)は葉への活力剤で、薄めず週1回の使用例。肥料の代替ではない。メーカーは直射日光下・室内乾燥時・花やつぼみへの使用を避け、環境変更後は約1か月慣らしてから使うよう案内。洋ランへの個別検証は未確認のため、対象表示と株の状態を確認する。葉面施肥は[葉面散布の表示濃度](https://www.hyponex.co.jp/faq/faq-378/)に従い、株元用の液肥表を流用しない。\n- **マグネシウム**: [米国蘭協会](https://www.aos.org/orchid-care/orchid-pests-and-diseases/nutrient-deficiencies)は不足の兆候とカルシウム・マグネシウム補給に触れる。葉の異常には他の原因もあるため症状だけで欠乏を確定せず、水質・既存肥料の成分・根の状態を確認する。必要と判断した場合のみ、洋ランに適用できる補給製品の表示量で使う。硫酸マグネシウムの一律の添加量や定期投入は未設定。\n- **アンプル**: [洋ランの活力アンプル](https://www.hyponex.co.jp/products/products-581/)は活力剤の例。肥料成分を補うものかは製品ごとに確認し、肥料とは別の記録にする。メーカーの例は4〜5号鉢に1本、6〜9号鉢に2〜3本を2週間に1回、植え替え後は3〜4週間あける。乾燥している場合は先に水やりをし、株元から少し離して挿す。鉢や植え込み材への使い方・本数は容器の表示に従う。[キュート洋ラン用](https://www.hyponex.co.jp/products/products-592/)は別のストレート液体**肥料**で、アンプル型活力剤とは区別し、液肥の代わりとして扱う。\n\n## コチョウラン",
+    "sources": [
+      "https://botanical-garden.city.fukuoka.lg.jp/soudan/",
+      "https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003086.html"
+    ],
+    "provisional": true,
+    "fertilizing": "5〜9月の生育期に薄い液肥を週1回、10〜翌4月は休むのが東海市の例。別例として[福岡市植物園](https://botanical-garden.city.fukuoka.lg.jp/soudan/)は植え替え約1か月後から2,000〜5,000倍（製品名記載なし）を水やり時に施す。両例の頻度・濃度を組み合わせた検証ではない。 **指定肥料:** 指定液肥6:6:6はメーカー表のコチョウラン欄（2,000倍、4〜6月・9〜10月）を基本例とする。固形のモルコートは鉢号・材料別の上表を参照。",
+    "growth_months": [
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "rest_months": [
+      10,
+      11,
+      12,
+      1,
+      2,
+      3,
+      4
+    ],
+    "liquid_frequency": [
+      "週1回"
+    ]
+  },
+  "cattleya": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "カトレア",
+    "sources": [
+      "https://hyponex-gardenshop.net/hpgen/HPB/entries/8.html",
+      "https://www.joga.or.jp/%E3%82%AB%E3%83%88%E3%83%AC%E3%82%A2",
+      "https://www.pref.mie.lg.jp/fukyuc/hp/31289030012.htm"
+    ],
+    "provisional": true,
+    "fertilizing": "JOGAは3〜6月に置肥2回と液肥を月2〜3回の例を示す。別の例として[ハイポネックス](https://hyponex-gardenshop.net/hpgen/HPB/entries/8.html)は植え替え約1か月後から、生育旺盛な4〜9月に「ハイポネックス原液」2,000倍を週1回とする。常時液肥を与えない。 **指定肥料:** 指定液肥6:6:6はメーカー表のカトレア欄（2,000倍、4〜6月）が基本例。モルコートは鉢号・材料別の上表を参照。",
+    "growth_months": [
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "rest_months": null,
+    "liquid_frequency": [
+      "月2〜3回",
+      "週1回"
+    ]
+  },
+  "mini_phalaenopsis": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "ミニコチョウラン",
+    "sources": [
+      "https://www.rakuten.co.jp/morimizuki/contents/mini/kochouran/sodatekata/"
+    ],
+    "provisional": true,
+    "fertilizing": "花後の春〜夏の生育期に洋ラン用液肥を2,000〜3,000倍で約2週に1回とする宮川洋蘭の例（製品名記載なし）。開花中は基本的に不要。 **指定肥料:** 指定液肥6:6:6のコチョウラン欄はミニ専用の試験値ではない。鉢の乾燥・株の成長を確認して参考にする。小鉢の固形肥料は鉢号・製品表示を優先する。",
+    "growth_months": null,
+    "rest_months": null,
+    "liquid_frequency": [
+      "約2週に1回"
+    ]
+  },
+  "cymbidium": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "シンビジウム",
+    "sources": [
+      "https://ja-owari-chuoh.or.jp/hureai/pdf/fureai-202302.pdf",
+      "https://www.joga.or.jp/シンビジューム"
+    ],
+    "provisional": true,
+    "fertilizing": "[JA尾張中央](https://ja-owari-chuoh.or.jp/hureai/pdf/fureai-202302.pdf)の例では4〜9月に「ハイポネックス原液」1,000倍を週1回。高温で生育が鈍る場合は控え、植え替え後の開始時期は株の回復を確認する。 **指定肥料:** 指定液肥6:6:6はシンビジウム欄（500倍、3〜9月）がメーカーの基本例。モルコートはシンビジウム専用の鉢号別量を参照。",
+    "growth_months": [
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "rest_months": null,
+    "liquid_frequency": [
+      "週1回"
+    ]
+  },
+  "dendrobium_kingianum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "デンドロビウム・キンギアナム系",
+    "sources": [
+      "https://www.joga.or.jp/デンドロビューム-キンギアナムタイプ",
+      "https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003080.html"
+    ],
+    "provisional": true,
+    "fertilizing": "JOGAの例は5〜7月、液肥2,000倍を2週に1回程度（製品名記載なし）。肥料過多を避ける。 **指定肥料:** 指定液肥6:6:6はメーカーの「その他の洋ラン」欄が参考値だが、本系統向けの個別検証は未確認。施肥は5〜7月の生育状態を優先し、施肥過多を避ける。",
+    "growth_months": [
+      5,
+      6,
+      7
+    ],
+    "rest_months": null,
+    "liquid_frequency": [
+      "2週に1回"
+    ]
+  },
+  "dendrobium_phalaen": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "デンドロビウム・デンファレ系",
+    "sources": [
+      "https://www.kincho-engei.co.jp/cultivation/detail/5270/",
+      "https://www.joga.or.jp/デンドロビューム-デンファレタイプ",
+      "https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003080.html"
+    ],
+    "provisional": true,
+    "fertilizing": "[KINCHO園芸](https://www.kincho-engei.co.jp/cultivation/detail/5270/)は5〜9月、「花工場原液」（N:P:K＝8:10:5）2,500倍を2週に1回の例を示す。開花中・冬は控える。 **指定肥料:** 指定液肥6:6:6は「その他の洋ラン」欄が参考値だが、デンファレ専用の検証は未確認。高温性の生育状態を優先し、開花中・冬は控える。",
+    "growth_months": [
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "rest_months": null,
+    "liquid_frequency": [
+      "2週に1回"
+    ]
+  },
+  "dendrobium_nobile": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "デンドロビウム・ノビル系",
+    "sources": [
+      "https://www.engei.net/guides/detail?guide=740",
+      "https://www.joga.or.jp/デンドロビューム-ノビルタイプ",
+      "https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003080.html"
+    ],
+    "provisional": true,
+    "fertilizing": "[園芸ネット](https://www.engei.net/guides/detail?guide=740)は生育期に液肥2,000〜3,000倍を月2〜3回（製品名記載なし）、10月以降は休止する例を示す。JOGAは固形肥料を7月に外し、開花中は与えない例を示す。 **指定肥料:** 指定液肥6:6:6はノビル系欄（1,000倍、3〜7月）がメーカーの基本例。7月以降の管理は成長・バルブの状態を優先。",
+    "growth_months": null,
+    "rest_months": null,
+    "liquid_frequency": [
+      "月2〜3回"
+    ]
+  },
+  "mini_cattleya": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "ミニカトレア",
+    "sources": [
+      "https://www.worldflower.net/shop/growth/g0007?ima=4121&site=w1",
+      "https://www.joga.or.jp/ミニカトレア"
+    ],
+    "provisional": true,
+    "fertilizing": "[World Flower Service](https://www.worldflower.net/shop/growth/g0007?ima=4121&site=w1)は春〜夏に「花工場」等1,000倍を月1回の例を示す（製品の種類は記載なし）。製品ごとの表示を確認し、与えすぎに注意。 **指定肥料:** 指定液肥6:6:6のカトレア欄はミニ専用の試験値ではなく参考例。小鉢の乾き方・株の生育と製品表示を確認する。",
+    "growth_months": null,
+    "rest_months": null,
+    "liquid_frequency": [
+      "月1回"
+    ]
+  },
+  "vanda": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "バンダ",
+    "sources": [
+      "https://www.joga.or.jp/バンダ"
+    ],
+    "provisional": true,
+    "fertilizing": "JOGAの例は春半ば〜秋に液肥約5,000倍を週1回（製品名記載なし）。花芽が見えたら休止する。 **指定肥料:** 裸根栽培への指定肥料の量・間隔は確認できていない。上の鉢植え向け液肥・固形肥料表はそのまま当てはめず、製品表示と株の栽培方法を確認する。",
+    "growth_months": null,
+    "rest_months": null,
+    "liquid_frequency": [
+      "週1回"
+    ]
+  },
+  "paphiopedilum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "パフィオペディラム",
+    "sources": [
+      "https://www.bgtym.org/fgbank/assets/file/techology/flower_allpages.pdf",
+      "https://www.joga.or.jp/パフィオペディラム"
+    ],
+    "provisional": true,
+    "fertilizing": "[富山県花総合センター](https://www.bgtym.org/fgbank/assets/file/techology/flower_allpages.pdf)の例では「ハイポネックス」2,000倍を5〜10月に月2回程度（製品の種類は記載なし）。高温で生育が鈍い時や開花中は控える。 **指定肥料:** 指定液肥6:6:6の「その他の洋ラン」欄は一般的な参考。系統や根の状態を優先する。モルコートはメーカー記載の対象であり、鉢号・材料別の上表を参照。",
+    "growth_months": [
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "rest_months": null,
+    "liquid_frequency": [
+      "月2回"
+    ]
+  },
+  "furan": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "フウラン",
+    "sources": [
+      "https://yasashi.info/hu_00019g.htm",
+      "https://www.engei.net/guides/detail?guide=1380"
+    ],
+    "provisional": true,
+    "fertilizing": "[京都けえ園芸企画舎](https://yasashi.info/hu_00019g.htm)は春〜秋に液肥約2,000倍を月2〜3回の例を示す（製品名記載なし）。 **指定肥料:** フウラン固有の指定肥料の倍率・量は確認できていない。東洋ランとして製品ラベルを確認し、上表の洋ラン一般の数値をそのまま適用しない。",
+    "growth_months": null,
+    "rest_months": null,
+    "liquid_frequency": [
+      "月2〜3回"
+    ]
+  },
+  "coelogyne": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "セロジネ",
+    "sources": [
+      "https://www.yasashi.info/se_00003g.htm",
+      "https://love-evergreen.com/evergreenpost/post/6624"
+    ],
+    "provisional": true,
+    "fertilizing": "出典の例は5〜9月に液肥1,000倍を週1回、6・7・9月に固形肥料を各1回（いずれも製品名記載なし）。種類と製品表示を確認する。 **指定肥料:** 指定液肥6:6:6の「その他の洋ラン」欄は参考値であり、系統別検証は未確認。生育期の判定と個体差を優先する。",
+    "growth_months": [
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "rest_months": null,
+    "liquid_frequency": [
+      "週1回"
+    ]
+  },
+  "catasetum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "カタセタム",
+    "sources": [
+      "https://www.event-td.com/orchid/2023/cultivation/detail.php?id=11",
+      "https://yasashi.info/ka_00020g.htm",
+      "https://www.aos.org/orchid-care/care-sheets/catasetum-culture-sheet"
+    ],
+    "provisional": true,
+    "fertilizing": "[世界らん展](https://www.event-td.com/orchid/2023/cultivation/detail.php?id=11)は生育期に製品の規定倍率の液肥を7〜10日に1回とする例を示す。休眠期は施肥しない。 **指定肥料:** 指定液肥6:6:6の「その他の洋ラン」欄は参考値であり、休眠種向けの個別検証は未確認。新根が育つ前や休眠期には適用しない。長期溶出する固形肥料は休眠期まで肥効が残るため、原則として個別検証・表示確認後に判断する。",
+    "growth_months": null,
+    "rest_months": null,
+    "liquid_frequency": [
+      "7〜10日に1回"
+    ]
+  },
+  "epidendrum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "エピデンドラム",
+    "sources": [
+      "https://www.aos.org/orchid-care/orchid-care-basics/reedstem-epidendrum-culture"
+    ],
+    "provisional": true,
+    "fertilizing": "AOSは生育期に20-10-20前後の肥料を例示し、9〜10月に減らす。希釈倍率の指定はないため使用製品の表示を確認する。 **指定肥料:** 指定液肥6:6:6の「その他の洋ラン」欄は参考値であり、系統別検証は未確認。モルコートはメーカー記載の対象で、鉢号・材料別の上表を参照。",
+    "growth_months": null,
+    "rest_months": null,
+    "liquid_frequency": null
+  },
+  "oncidium": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "オンシジウム",
+    "sources": [
+      "https://www.jurian.or.jp/pdf/oncidium.pdf",
+      "https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003082.html",
+      "https://www.joga.or.jp/オンシジューム"
+    ],
+    "provisional": true,
+    "fertilizing": "[川口緑化センター](https://www.jurian.or.jp/pdf/oncidium.pdf)は新芽生育期に「ハイポネックス」等2,000倍を10日に1回の例を示す。製品の表示を確認する。 **指定肥料:** 指定液肥6:6:6はメーカーのオンシジウム欄（1,000倍、4〜6月・9〜10月）が基本例。モルコートは鉢号・材料別の上表を参照。",
+    "growth_months": null,
+    "rest_months": null,
+    "liquid_frequency": [
+      "10日に1回"
+    ]
+  },
+  "lycaste": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "リカステ",
+    "sources": [
+      "https://www.joga.or.jp/リカステ"
+    ],
+    "provisional": true,
+    "fertilizing": "JOGAは春〜秋に液肥を週1回、真夏に30℃以上となる地域では休止する例を示す。倍率の記載はないため使用製品の表示を確認する。 **指定肥料:** 指定液肥6:6:6の「その他の洋ラン」欄は参考値で、系統別検証は未確認。休眠の有無と高温時の生育状態を優先する。",
+    "growth_months": null,
+    "rest_months": null,
+    "liquid_frequency": [
+      "週1回"
+    ]
+  },
+  "zygopetalum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "ジゴペタラム",
+    "sources": [
+      "https://www.joga.or.jp/ジゴペタラム"
+    ],
+    "provisional": true,
+    "fertilizing": "JOGAは固形肥料を4〜7月、薄い液肥を4〜9月に与える例を示す。倍率・頻度は記載がないため製品表示を確認する。 **指定肥料:** 指定液肥6:6:6の「その他の洋ラン」欄は参考値で、系統別検証は未確認。新芽の活動と高温・低温時の生育状態を優先する。",
+    "growth_months": [
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "rest_months": null,
+    "liquid_frequency": null
+  },
+  "odontoglossum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "オドントグロッサム",
+    "sources": [
+      "https://nf-land.com/care/347/",
+      "https://www.joga.or.jp/オドントグロッサム",
+      "https://www.rhs.org.uk/plants/oncidium-orchids/cool/growing-guide"
+    ],
+    "provisional": true,
+    "fertilizing": "[新津フラワーランド](https://nf-land.com/care/347/)は液肥約2,000倍を半月に1回の例を示す（製品名記載なし）。JOGAは春または秋に緩効性肥料を少量とする。両例は併用しない。 **指定肥料:** 指定液肥6:6:6の「その他の洋ラン」欄は参考値で、系統別検証は未確認。モルコートはメーカー記載の彗星蘭が対象であり、鉢号・材料別の上表を参照。",
+    "growth_months": null,
+    "rest_months": null,
+    "liquid_frequency": [
+      "半月に1回"
+    ]
+  }
+}

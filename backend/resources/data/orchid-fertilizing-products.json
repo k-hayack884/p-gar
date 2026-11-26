@@ -1,0 +1,153 @@
+{
+  "tosho": {
+    "name": "東商「洋ランの肥料」500g",
+    "npk": "4:6:2",
+    "form": "solid",
+    "source": "https://www.10-40.jp/column_jp/detail.php?co=212",
+    "dose_note": "手元の500gの表示量と照合。相談例は確定用量ではない。"
+  },
+  "nisshin": {
+    "name": "日清ガーデンメイト「洋らんの肥料」",
+    "npk": "2:12:7",
+    "form": "solid",
+    "source": "https://gardenmate.net/hanasenyou",
+    "dose_note": "袋の洋ラン向け表示を確認。"
+  },
+  "molcoat": {
+    "name": "モルコート",
+    "npk": "13:13:13",
+    "form": "coated_solid",
+    "source": "https://mukoyama.jp/products/molcoat/",
+    "grams": {
+      "cymbidium": {
+        "4": 7,
+        "6": 15,
+        "7": 18
+      },
+      "listed": {
+        "3": 1,
+        "4": 2,
+        "5": 3
+      }
+    },
+    "dose_note": "バーク基準、ミズゴケは半量。"
+  },
+  "hyponex_orchid": {
+    "name": "ハイポネックス「洋ランの液肥」",
+    "npk": "6:6:6",
+    "form": "liquid",
+    "source": "https://www.hyponex.co.jp/products/yoran-ekihi/",
+    "interval_days": 7,
+    "table": {
+      "cymbidium": {
+        "months": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "dilution": 500,
+        "ml_per_2l": 4
+      },
+      "dendrobium_nobile": {
+        "months": [
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "dilution": 1000,
+        "ml_per_2l": 2
+      },
+      "oncidium": {
+        "months": [
+          4,
+          5,
+          6,
+          9,
+          10
+        ],
+        "dilution": 1000,
+        "ml_per_2l": 2
+      },
+      "cattleya": {
+        "months": [
+          4,
+          5,
+          6
+        ],
+        "dilution": 2000,
+        "ml_per_2l": 1
+      },
+      "phalaenopsis": {
+        "months": [
+          4,
+          5,
+          6,
+          9,
+          10
+        ],
+        "dilution": 2000,
+        "ml_per_2l": 1
+      },
+      "general": {
+        "months": [
+          4,
+          5,
+          6,
+          9,
+          10
+        ],
+        "dilution": 2000,
+        "ml_per_2l": 1
+      }
+    }
+  },
+  "hyponex_original": {
+    "name": "ハイポネックス原液",
+    "npk": "6:10:5",
+    "form": "liquid",
+    "source": "https://www.hyponex.co.jp/products/products-637/",
+    "interval_days": 7,
+    "dilution": 1000,
+    "category_examples": {
+      "cattleya": {
+        "months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "dilution": 2000,
+        "source": "https://hyponex-gardenshop.net/hpgen/HPB/entries/8.html"
+      },
+      "cymbidium": {
+        "months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "dilution": 1000,
+        "source": "https://ja-owari-chuoh.or.jp/hureai/pdf/fureai-202302.pdf"
+      }
+    }
+  },
+  "gaviota_neo": {
+    "name": "ガビオタNeo",
+    "npk": "9:29:17",
+    "form": "liquid",
+    "source": "https://www.maff.go.jp/j/syouan/nouan/kome/k_hiryo/h20_kokuzi/attach/pdf/R7-new-16.pdf",
+    "interval_days": 7,
+    "dilution": 2000,
+    "dose_source": "指定値（登録資料は成分の出典）"
+  }
+}

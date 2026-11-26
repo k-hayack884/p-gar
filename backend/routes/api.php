@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Orchid\FertilizingController;
 use App\Http\Controllers\Orchid\MoveController;
 use App\Http\Controllers\Orchid\ObservationController;
 use App\Http\Controllers\Orchid\PhotoAnalysisController;
@@ -31,6 +32,9 @@ Route::prefix('orchid')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/plants/{plantId}/repotting-proposal', [RepottingController::class, 'show'])->whereNumber('plantId');
     Route::get('/plants/{plantId}/repottings', [RepottingController::class, 'index'])->whereNumber('plantId');
     Route::post('/plants/{plantId}/repottings', [RepottingController::class, 'store'])->whereNumber('plantId');
+    Route::get('/plants/{plantId}/fertilizing-proposal', [FertilizingController::class, 'show'])->whereNumber('plantId');
+    Route::get('/plants/{plantId}/fertilizations', [FertilizingController::class, 'index'])->whereNumber('plantId');
+    Route::post('/plants/{plantId}/fertilizations', [FertilizingController::class, 'store'])->whereNumber('plantId');
     Route::get('/plants/{plantId}/watering-proposal', [WateringProposalController::class, 'show'])
         ->whereNumber('plantId');
     Route::get('/plants/{plantId}/photos/{photoId}/analyses', [PhotoAnalysisController::class, 'show'])
