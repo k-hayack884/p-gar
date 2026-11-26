@@ -1,0 +1,222 @@
+{
+  "phalaenopsis": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "コチョウラン",
+    "sources": [
+      "https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003086.html",
+      "https://www.agris.or.jp/agriculture/garden/flower/kochoran.html"
+    ],
+    "provisional": true,
+    "repotting": "花後、最低気温15℃以上となる5〜6月が目安。水ゴケの傷みや鉢が小さくなった時に行う。JAあいち知多は5〜7月を例示。",
+    "timing": "花後、最低気温15℃以上となる5〜6月（別例は5〜7月）",
+    "cycle": "未確認"
+  },
+  "cattleya": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "カトレア",
+    "sources": [
+      "https://www.joga.or.jp/%E3%82%AB%E3%83%88%E3%83%AC%E3%82%A2",
+      "https://www.pref.mie.lg.jp/fukyuc/hp/31289030012.htm",
+      "https://e-ran.site.kagoshima.jp/howto/cattleya/index.htm"
+    ],
+    "provisional": true,
+    "repotting": "植え替えは新芽・新根が動く頃に検討し、2〜3年に1回を目安に材料の劣化や鉢詰まりを確認する。栽培の方法ーカトレアは新芽が伸び始める頃を例示。",
+    "timing": "新芽・新根が動く頃",
+    "cycle": "2〜3年に1回"
+  },
+  "mini_phalaenopsis": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "ミニコチョウラン",
+    "sources": [
+      "https://www.rakuten.co.jp/morimizuki/contents/mini/kochouran/sodatekata/",
+      "https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003086.html"
+    ],
+    "provisional": true,
+    "repotting": "花後の暖かい5〜6月に、傷んだ水ゴケ・根や鉢詰まりを確認して必要時に行う。時期は東海市のコチョウラン管理表を参考にした一般例。",
+    "timing": "花後の暖かい5〜6月",
+    "cycle": "未確認"
+  },
+  "cymbidium": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "シンビジウム",
+    "sources": [
+      "https://www.joga.or.jp/シンビジューム",
+      "https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003078.html",
+      "https://www.pref.nara.lg.jp/n120/16441.html"
+    ],
+    "provisional": true,
+    "repotting": "花後の4〜5月に、鉢がバルブでいっぱいになる・根詰まり・材料劣化の場合に行う。東海市は4〜5月、奈良県は3〜4月を例示。",
+    "timing": "花後の4〜5月（別例は3〜4月）",
+    "cycle": "未確認"
+  },
+  "dendrobium_kingianum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "デンドロビウム・キンギアナム系",
+    "sources": [
+      "https://www.joga.or.jp/デンドロビューム-キンギアナムタイプ",
+      "https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003080.html",
+      "https://www.engei.net/guides/detail?guide=740"
+    ],
+    "provisional": true,
+    "repotting": "花後の5〜6月を目安に、材料の傷みや鉢詰まりがある場合に行う。園芸ネットのデンドロビウム一般例は2〜3年に1回を例示。",
+    "timing": "花後の5〜6月",
+    "cycle": "2〜3年に1回（デンドロビウム一般例）"
+  },
+  "dendrobium_phalaen": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "デンドロビウム・デンファレ系",
+    "sources": [
+      "https://www.joga.or.jp/デンドロビューム-デンファレタイプ",
+      "https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003080.html",
+      "https://s3-ap-northeast-1.amazonaws.com/img.p-kit.com/nanbouen/kannrihouhou/1644220115003784800.pdf"
+    ],
+    "provisional": true,
+    "repotting": "5〜6月を目安に、鉢詰まりや材料の傷みがある場合に行う。洋蘭園の管理資料は1〜2年に1回を例示。",
+    "timing": "5〜6月",
+    "cycle": "1〜2年に1回"
+  },
+  "dendrobium_nobile": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "デンドロビウム・ノビル系",
+    "sources": [
+      "https://www.joga.or.jp/デンドロビューム-ノビルタイプ",
+      "https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003080.html"
+    ],
+    "provisional": true,
+    "repotting": "花後の5〜6月、材料が傷んだ時や鉢詰まり時に行う。園芸ネットは通常2〜3年に1回を例示。",
+    "timing": "花後の5〜6月",
+    "cycle": "通常2〜3年に1回"
+  },
+  "mini_cattleya": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "ミニカトレア",
+    "sources": [
+      "https://www.joga.or.jp/ミニカトレア",
+      "https://www.worldflower.net/shop/growth/g0007?ima=4121&site=w1"
+    ],
+    "provisional": true,
+    "repotting": "根詰まりや材料の劣化に応じて5月頃、約2年に1回が生産者の例。根が多少外に出ただけでは必須ではない。",
+    "timing": "5月頃",
+    "cycle": "約2年に1回"
+  },
+  "vanda": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "バンダ",
+    "sources": [
+      "https://www.joga.or.jp/バンダ",
+      "https://yasashi.info/ha_00007g.htm"
+    ],
+    "provisional": true,
+    "repotting": "裸根の吊り栽培は通常の鉢替えを必要としない。木枠の場合は小さくなったら、京都けえ園芸企画舎は5〜8月に一回り大きなものへ替える例を示す。",
+    "timing": "木枠の場合は5〜8月の例",
+    "cycle": "未確認"
+  },
+  "paphiopedilum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "パフィオペディラム",
+    "sources": [
+      "https://www.joga.or.jp/パフィオペディラム"
+    ],
+    "provisional": true,
+    "repotting": "上記センターは家庭での植え替えを4〜5月に例示。花後、材料劣化や根の状態を確認し、折れやすい根を丁寧に扱う。",
+    "timing": "4〜5月の例、花後",
+    "cycle": "未確認"
+  },
+  "furan": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "フウラン",
+    "sources": [
+      "https://www.engei.net/guides/detail?guide=1380"
+    ],
+    "provisional": true,
+    "repotting": "水ゴケの劣化に応じて植え替える。出典は4〜5月、2〜3年おきを例示する。",
+    "timing": "4〜5月の例",
+    "cycle": "2〜3年おき"
+  },
+  "coelogyne": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "セロジネ",
+    "sources": [
+      "https://www.yasashi.info/se_00003g.htm",
+      "https://love-evergreen.com/evergreenpost/post/6624"
+    ],
+    "provisional": true,
+    "repotting": "4月下旬〜5月、花後に暖かくなってから。鉢外へのバルブの張り出しや材料劣化を見て、約2年に1回を目安とし細い根を傷めない。",
+    "timing": "4月下旬〜5月、花後に暖かくなってから",
+    "cycle": "約2年に1回"
+  },
+  "catasetum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "カタセタム",
+    "sources": [
+      "https://yasashi.info/ka_00020g.htm",
+      "https://www.aos.org/orchid-care/care-sheets/catasetum-culture-sheet"
+    ],
+    "provisional": true,
+    "repotting": "休眠から生育に移る3〜4月が一例。鉢から新芽がはみ出しそうな時や材料が傷んだ時に行う。世界らん展は4〜5月、2〜3年に1回を例示する。",
+    "timing": "休眠から生育に移る3〜4月（別例は4〜5月）",
+    "cycle": "2〜3年に1回（世界らん展の例）"
+  },
+  "epidendrum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "エピデンドラム",
+    "sources": [
+      "https://www.aos.org/orchid-care/orchid-care-basics/reedstem-epidendrum-culture",
+      "https://sodatekata.net/flowers/page/840.html"
+    ],
+    "provisional": true,
+    "repotting": "園芸サイトの例は4月に約2年に1回。株が鉢いっぱいになった時や材料が劣化した時に、系統を確認して行う。",
+    "timing": "4月の例",
+    "cycle": "約2年に1回"
+  },
+  "oncidium": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "オンシジウム",
+    "sources": [
+      "https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003082.html",
+      "https://www.joga.or.jp/オンシジューム"
+    ],
+    "provisional": true,
+    "repotting": "東海市は4〜5月を例示。花後の新芽が伸び始め、鉢詰まりや材料の傷みがある時に行う。",
+    "timing": "4〜5月の例、花後の新芽が伸び始める頃",
+    "cycle": "未確認"
+  },
+  "lycaste": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "リカステ",
+    "sources": [
+      "https://www.joga.or.jp/リカステ",
+      "https://yasashi.info/ri_00003g.htm"
+    ],
+    "provisional": true,
+    "repotting": "京都けえ園芸企画舎は休眠が終わり新芽が動く3〜5月を例示。根や材料の状態を見て、品種の生育周期に合わせる。",
+    "timing": "休眠が終わり新芽が動く3〜5月",
+    "cycle": "未確認"
+  },
+  "zygopetalum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "ジゴペタラム",
+    "sources": [
+      "https://www.joga.or.jp/ジゴペタラム",
+      "https://www.aos.org/orchid-care/care-sheets/zygopetalum-culture-sheet",
+      "https://plantfinder.mobot.org/PlantFinderDetails.aspx?taxonid=264658"
+    ],
+    "provisional": true,
+    "repotting": "米国蘭協会は早春に新芽・新根が出始める頃を推奨。ミズーリ植物園は春に約2年ごとの例を示す。鉢詰まりや材料の劣化を確認し、株分けの道具は消毒する。",
+    "timing": "早春に新芽・新根が出始める頃（別例は春）",
+    "cycle": "約2年ごと（ミズーリ植物園の例）"
+  },
+  "odontoglossum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "オドントグロッサム",
+    "sources": [
+      "https://www.joga.or.jp/オドントグロッサム",
+      "https://www.rhs.org.uk/plants/oncidium-orchids/cool/growing-guide",
+      "https://www.rakuten.co.jp/morimizuki/contents/odontoglossum/care/guide/"
+    ],
+    "provisional": true,
+    "repotting": "宮川洋蘭は暑さが落ち着いた9月下旬〜10月を推奨。根や材料の状態と新芽の生育を見て判断する。",
+    "timing": "暑さが落ち着いた9月下旬〜10月",
+    "cycle": "未確認"
+  }
+}

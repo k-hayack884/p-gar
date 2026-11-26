@@ -6,6 +6,7 @@ use App\Http\Controllers\Orchid\ObservationController;
 use App\Http\Controllers\Orchid\PhotoAnalysisController;
 use App\Http\Controllers\Orchid\PhotoController;
 use App\Http\Controllers\Orchid\PlantController;
+use App\Http\Controllers\Orchid\RepottingController;
 use App\Http\Controllers\Orchid\SiteWeatherController;
 use App\Http\Controllers\Orchid\WateringProposalController;
 use App\Http\Controllers\Orchid\ZoneController;
@@ -27,6 +28,9 @@ Route::prefix('orchid')->middleware('auth:sanctum')->group(function (): void {
     Route::post('/plants/{plantId}/moves', [MoveController::class, 'store'])->whereNumber('plantId');
     Route::post('/plants/{plantId}/observations', [ObservationController::class, 'store'])->whereNumber('plantId');
     Route::post('/plants/{plantId}/photos', [PhotoController::class, 'store'])->whereNumber('plantId');
+    Route::get('/plants/{plantId}/repotting-proposal', [RepottingController::class, 'show'])->whereNumber('plantId');
+    Route::get('/plants/{plantId}/repottings', [RepottingController::class, 'index'])->whereNumber('plantId');
+    Route::post('/plants/{plantId}/repottings', [RepottingController::class, 'store'])->whereNumber('plantId');
     Route::get('/plants/{plantId}/watering-proposal', [WateringProposalController::class, 'show'])
         ->whereNumber('plantId');
     Route::get('/plants/{plantId}/photos/{photoId}/analyses', [PhotoAnalysisController::class, 'show'])
