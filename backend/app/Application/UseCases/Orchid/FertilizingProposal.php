@@ -100,10 +100,17 @@ final readonly class FertilizingProposal
         );
         $reasons[] = ['type' => 'guideline', 'text' => '製品ごとの用量は独立した例です。標準量の併用や被覆肥料と液肥の重複施用は避け、弱った株では根の回復を確認してください。'];
 
+        [$status, , , $deadline] = $rules[0];
+        $action = match ($status) {
+            '今回は見送り' => '施肥を控える',
+            '確認' => '株の状態や肥料の表示を確認する',
+            '次の水やり時に施肥' => '次の水やり時に選択した肥料を施す',
+        };
+
         $payload = [
-            'status' => $rules[0][0],
-            'action' => $rules[0][0],
-            'due_on' => $rules[0][3],
+            'status' => $status,
+            'action' => $action,
+            'due_on' => $deadline,
             'reasons' => $reasons,
             'uncertainty' => $guideline === null ? 'カテゴリ別の施肥基準は未確認です。' : null,
             'unconfirmed' => array_keys(array_filter([
@@ -119,7 +126,7 @@ final readonly class FertilizingProposal
                 'zone' => $plant->getAttribute('zone_id') === null,
             ])),
             'evidence' => [
-                'guideline' => ['category' => $category, 'source' => $guideline],
+                'guideline' => ['category' => $category, 'status' => $guideline === null ? '未確認' : '暫定案', 'source' => $guideline],
                 'work_history' => [
                     'previous_fertilizing' => $previous?->only(['id', 'worked_at', 'product_key', 'product_name', 'quantity']),
                     'previous_coated' => $coated?->only(['id', 'worked_at']),

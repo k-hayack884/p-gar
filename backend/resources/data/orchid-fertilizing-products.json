@@ -4,14 +4,18 @@
     "npk": "4:6:2",
     "form": "solid",
     "source": "https://www.10-40.jp/column_jp/detail.php?co=212",
-    "dose_note": "手元の500gの表示量と照合。相談例は確定用量ではない。"
+    "dose_note": "手元の500gの表示量と照合。相談例は確定用量ではない。",
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "provisional": true
   },
   "nisshin": {
     "name": "日清ガーデンメイト「洋らんの肥料」",
     "npk": "2:12:7",
     "form": "solid",
     "source": "https://gardenmate.net/hanasenyou",
-    "dose_note": "袋の洋ラン向け表示を確認。"
+    "dose_note": "袋の洋ラン向け表示を確認。",
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "provisional": true
   },
   "molcoat": {
     "name": "モルコート",
@@ -30,7 +34,9 @@
         "5": 3
       }
     },
-    "dose_note": "バーク基準、ミズゴケは半量。"
+    "dose_note": "バーク基準、ミズゴケは半量。",
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "provisional": true
   },
   "hyponex_orchid": {
     "name": "ハイポネックス「洋ランの液肥」",
@@ -105,7 +111,9 @@
         "dilution": 2000,
         "ml_per_2l": 1
       }
-    }
+    },
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "provisional": true
   },
   "hyponex_original": {
     "name": "ハイポネックス原液",
@@ -139,7 +147,9 @@
         "dilution": 1000,
         "source": "https://ja-owari-chuoh.or.jp/hureai/pdf/fureai-202302.pdf"
       }
-    }
+    },
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "provisional": true
   },
   "gaviota_neo": {
     "name": "ガビオタNeo",
@@ -148,6 +158,8 @@
     "source": "https://www.maff.go.jp/j/syouan/nouan/kome/k_hiryo/h20_kokuzi/attach/pdf/R7-new-16.pdf",
     "interval_days": 7,
     "dilution": 2000,
-    "dose_source": "指定値（登録資料は成分の出典）"
+    "dose_source": "指定値（登録資料は成分の出典）",
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "provisional": true
   }
 }

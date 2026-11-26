@@ -38,7 +38,7 @@ final class FertilizingController extends Controller
         $attributes = $request->validate([
             'worked_at' => ['required', 'date'],
             'product_key' => ['required', Rule::in([...array_keys($proposal->products()), 'other'])],
-            'product_name' => ['exclude_unless:product_key,other', 'required', 'string', 'max:100'],
+            'product_name' => ['missing_unless:product_key,other', 'required_if:product_key,other', 'string', 'max:100'],
             'quantity' => ['required', 'string', 'max:100'],
             'memo' => ['nullable', 'string', 'max:500'],
             'client_uuid' => ['nullable', 'uuid'],

@@ -13,6 +13,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 final class FertilizingProposalTest extends TestCase
@@ -34,7 +35,7 @@ final class FertilizingProposalTest extends TestCase
         parent::setUp();
 
         $this->travelTo(Carbon::parse('2026-05-31 15:30:00', 'UTC'));
-        Http::fake();
+        Http::preventStrayRequests();
         $this->owner = UserFactory::new()->create();
         $this->site = Site::query()->create(['user_id' => $this->owner->getKey(), 'name' => '拠点']);
         $this->zone = Zone::query()->create([
@@ -92,7 +93,9 @@ final class FertilizingProposalTest extends TestCase
     public function test_latest_history_excludes_future_and_unrelated_records(): void
     {
         $this->log('2026-05-20');
+        $this->log('2026-05-25', 'tosho');
         $record = $this->log('2026-05-25');
+        $this->log('2026-06-01 00:31:00', attributes: ['work_type' => 'repotting', 'product_key' => null]);
         $this->log('2026-06-01 00:31:00');
         $this->log('2026-06-01', attributes: ['work_type' => 'watering']);
         $this->log('2026-06-01', attributes: ['user_id' => UserFactory::new()->create()->getKey()]);
@@ -100,12 +103,15 @@ final class FertilizingProposalTest extends TestCase
         $this->log('2026-06-01', attributes: ['loggable_type' => 'zone']);
         $this->getJson($this->endpoint)->assertOk()
             ->assertJsonPath('evidence.work_history.previous_fertilizing.id', $record->getKey())
+            ->assertJsonPath('evidence.work_history.previous_repotting', null)
+            ->assertJsonPath('action', '次の水やり時に選択した肥料を施す')
             ->assertJsonPath('evidence.season.date_jst', '2026-06-01')
             ->assertJsonPath('evidence.product.dose.dilution', 2000)
-            ->assertJsonPath('action', '次の水やり時に施肥')
+            ->assertJsonPath('status', '次の水やり時に施肥')
             ->assertJsonPath('due_on', '2026-06-30');
 
         $before = DB::table('orchid_fertilizing_proposals')->value('calculated_at');
+        $this->assertSame('2026-06-01 00:30:00', $before);
         $this->travelTo(Carbon::parse('2026-06-01 00:30:30', 'Asia/Tokyo'));
         $this->getJson($this->endpoint)->assertOk();
         $this->assertDatabaseCount('orchid_fertilizing_proposals', 1);
@@ -116,17 +122,17 @@ final class FertilizingProposalTest extends TestCase
     {
         $previous = $this->log('2026-09-24', 'hyponex_orchid');
         $this->travelTo(Carbon::parse('2026-09-29 15:00:00', 'UTC'));
-        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', '今回は見送り')
+        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '今回は見送り')
             ->assertJsonPath('due_on', '2026-10-01')->assertJsonPath('reasons.0.type', 'work_history');
         $this->travelTo(Carbon::parse('2026-09-30 15:00:00', 'UTC'));
-        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', '今回は見送り')
+        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '今回は見送り')
             ->assertJsonPath('due_on', null)->assertJsonPath('reasons.0.type', 'season');
         $this->travelTo(Carbon::parse('2026-09-30', 'Asia/Tokyo'));
         $previous->update(['worked_at' => '2026-09-23']);
-        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', '次の水やり時に施肥');
+        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '次の水やり時に施肥');
         $this->travelTo(Carbon::parse('2026-07-01', 'Asia/Tokyo'));
         $this->log('2026-06-24');
-        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', '確認')
+        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '確認')
             ->assertJsonPath('evidence.product.dose', '未確認（容器の表示を確認）')
             ->assertJsonPath('due_on', '2026-09-30');
     }
@@ -137,7 +143,7 @@ final class FertilizingProposalTest extends TestCase
         $this->log('2026-05-01', attributes: ['work_type' => 'repotting', 'product_key' => null]);
         foreach ([13 => '今回は見送り', 14 => '確認', 20 => '確認', 21 => '次の水やり時に施肥', 22 => '次の水やり時に施肥'] as $days => $action) {
             $this->travelTo(Carbon::parse('2026-05-01', 'Asia/Tokyo')->addDays($days));
-            $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', $action);
+            $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', $action);
         }
     }
 
@@ -147,15 +153,15 @@ final class FertilizingProposalTest extends TestCase
         $this->log('2025-06-10', 'molcoat');
         $this->log('2025-12-10', 'hyponex_original');
         $this->travelTo(Carbon::parse('2026-06-09', 'Asia/Tokyo'));
-        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', '確認')
+        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '確認')
             ->assertJsonPath('reasons.0.type', 'work_history');
         $this->travelTo(Carbon::parse('2026-06-10', 'Asia/Tokyo'));
-        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', '次の水やり時に施肥');
+        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '次の水やり時に施肥');
 
         $this->log('2025-12-11', 'molcoat');
         foreach (['2026-06-10' => '今回は見送り', '2026-06-11' => '確認', '2026-06-12' => '確認'] as $date => $action) {
             $this->travelTo(Carbon::parse($date, 'Asia/Tokyo'));
-            $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', $action)
+            $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', $action)
                 ->assertJsonPath('evidence.product.dose.grams', 1);
         }
         $this->plant->update(['pot_size' => '8号']);
@@ -165,7 +171,7 @@ final class FertilizingProposalTest extends TestCase
 
     public function test_missing_inputs_and_unidentified_have_safe_fallback(): void
     {
-        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', '確認')
+        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '確認')
             ->assertJsonPath('evidence.work_history.previous_fertilizing', null)
             ->assertJsonPath('evidence.product.dose', '未確認（容器の表示を確認）');
         foreach ([null, 'hyponex_orchid', 'nisshin', 'other'] as $product) {
@@ -173,9 +179,10 @@ final class FertilizingProposalTest extends TestCase
                 $this->log('2026-05-20', $product);
             }
             $this->plant->update(['category' => OrchidPlant::UNIDENTIFIED]);
-            $unidentified = $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', '確認')->json();
+            $unidentified = $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '確認')->json();
             $this->assertNotNull($unidentified['uncertainty']);
             $this->assertNull($unidentified['evidence']['guideline']['source']);
+            $this->assertSame('未確認', $unidentified['evidence']['guideline']['status']);
             $this->assertNull($unidentified['due_on']);
             $this->assertSame('未確認（容器の表示を確認）', $unidentified['evidence']['product']['dose']);
             $this->plant->update(['category' => 'other_orchid']);
@@ -183,15 +190,189 @@ final class FertilizingProposalTest extends TestCase
         }
     }
 
-    public function test_guidelines_cover_only_the_18_documented_categories(): void
+    public function test_uuid_conflicts_do_not_disclose_records_outside_the_fertilizing_history(): void
     {
-        $data = json_decode(file_get_contents(resource_path('data/orchid-fertilizing-guidelines.json')), true, flags: JSON_THROW_ON_ERROR);
-        $this->assertEqualsCanonicalizing(array_values(array_diff(OrchidPlant::CATEGORIES, ['other_orchid'])), array_keys($data));
-        foreach ($data as $guideline) {
-            $this->assertNotEmpty($guideline['section']);
-            $this->assertNotEmpty($guideline['sources']);
-            $this->assertTrue($guideline['provisional']);
+        $otherPlant = $this->plant->replicate();
+        $otherPlant->save();
+        foreach ([
+            ['user_id' => UserFactory::new()->create()->getKey()],
+            ['loggable_id' => $otherPlant->getKey()],
+            ['work_type' => 'watering'],
+            ['work_type' => 'repotting'],
+        ] as $scope) {
+            $uuid = (string) Str::uuid();
+            $private = ['memo' => 'conflict-memo', 'quantity' => 'conflict-quantity', 'product_name' => 'conflict-product'];
+            $this->log('2026-05-25', 'other', $scope + $private + ['client_uuid' => $uuid]);
+            $response = $this->postJson($this->historyEndpoint(), [
+                'worked_at' => '2026-05-26', 'product_key' => 'molcoat', 'quantity' => '2g', 'client_uuid' => $uuid,
+            ])->assertConflict();
+            foreach ($private as $field => $value) {
+                $response->assertJsonMissingPath($field);
+                $this->assertStringNotContainsString($value, $response->getContent());
+            }
         }
+        $this->assertDatabaseCount('work_logs', 4);
+    }
+
+    public function test_product_name_is_only_accepted_for_other_and_unzoned_input_is_jst(): void
+    {
+        $entry = ['worked_at' => '2026-06-01 00:15:00', 'quantity' => '2g'];
+        foreach (['molcoat', 'gaviota_neo', 'tosho', 'nisshin', 'hyponex_orchid', 'hyponex_original'] as $key) {
+            $this->postJson($this->historyEndpoint(), $entry + ['product_key' => $key, 'product_name' => '指定製品'])
+                ->assertUnprocessable()->assertJsonValidationErrors('product_name');
+        }
+        foreach ([[], ['product_key' => ['molcoat']], ['product_key' => str_repeat('a', 101)]] as $product) {
+            $this->postJson($this->historyEndpoint(), $entry + $product)
+                ->assertUnprocessable()->assertJsonValidationErrors('product_key');
+        }
+        $this->postJson($this->historyEndpoint(), $entry + ['product_key' => 'other', 'product_name' => str_repeat('a', 101)])
+            ->assertUnprocessable()->assertJsonValidationErrors('product_name');
+
+        $first = $this->postJson($this->historyEndpoint(), $entry + ['product_key' => 'molcoat'])->assertCreated()
+            ->assertJsonPath('worked_at', '2026-06-01 00:15:00');
+        $second = $this->postJson($this->historyEndpoint(), $entry + ['product_key' => 'gaviota_neo'])->assertCreated();
+        $this->getJson($this->historyEndpoint())->assertOk()
+            ->assertJsonPath('data.0.id', $second->json('id'))->assertJsonPath('data.1.id', $first->json('id'));
+    }
+
+    public function test_resting_season_precedes_recent_repotting_and_product_checks(): void
+    {
+        $this->travelTo(Carbon::parse('2026-10-15', 'Asia/Tokyo'));
+        $this->log('2026-10-09', 'tosho');
+        $this->log('2026-10-10', attributes: ['work_type' => 'repotting', 'product_key' => null]);
+        $this->getJson($this->endpoint)->assertOk()
+            ->assertJsonPath('status', '今回は見送り')->assertJsonPath('action', '施肥を控える')
+            ->assertJsonPath('due_on', null)
+            ->assertJsonPath('reasons.0.type', 'season')
+            ->assertJsonPath('reasons.1.text', '植え替えから14日未満です。根の回復を確認してください。')
+            ->assertJsonPath('reasons.2.type', 'product');
+    }
+
+    public function test_coating_window_precedes_liquid_interval(): void
+    {
+        $this->log('2026-04-01', 'molcoat');
+        $this->log('2026-05-29', 'gaviota_neo');
+        $this->getJson($this->endpoint)->assertOk()
+            ->assertJsonPath('status', '今回は見送り')->assertJsonPath('due_on', '2026-09-30')
+            ->assertJsonPath('reasons.0.text', 'モルコートの施用から6か月未満です。重ねて追肥しないでください。')
+            ->assertJsonPath('reasons.1.text', '前回の施肥から製品の頻度（週1回）の間隔に達していません。');
+    }
+
+    public function test_repotting_recovery_precedes_product_month_and_unknown_dose(): void
+    {
+        $this->travelTo(Carbon::parse('2026-07-01', 'Asia/Tokyo'));
+        $this->log('2026-06-30');
+        $this->log('2026-06-15', attributes: ['work_type' => 'repotting', 'product_key' => null]);
+        $this->getJson($this->endpoint)->assertOk()
+            ->assertJsonPath('status', '確認')->assertJsonPath('due_on', '2026-09-30')
+            ->assertJsonPath('reasons.0.text', '植え替え後2〜3週間の範囲です。根の回復を確認してください。')
+            ->assertJsonPath('reasons.1.text', '今月は選択した製品の使用表の対象外です。')
+            ->assertJsonPath('reasons.2.text', '用量・倍率は未確認です。容器の表示を確認してください。');
+    }
+
+    public function test_unconfirmed_and_out_of_growth_months_require_review(): void
+    {
+        $this->log('2026-05-20', 'gaviota_neo');
+        foreach (['mini_cattleya', 'dendrobium_kingianum'] as $category) {
+            $this->plant->update(['category' => $category]);
+            $this->travelTo(Carbon::parse('2026-08-15', 'Asia/Tokyo'));
+            $this->getJson($this->endpoint)->assertOk()
+                ->assertJsonPath('status', '確認')->assertJsonPath('due_on', null)
+                ->assertJsonPath('reasons.0.type', 'guideline')
+                ->assertJsonPath('evidence.guideline.status', '暫定案')
+                ->assertJsonPath('evidence.product.dose.dilution', 2000);
+        }
+    }
+
+    public function test_doses_do_not_extend_to_unsupported_categories_or_products(): void
+    {
+        $this->plant->update(['pot_size' => '4号', 'growing_medium' => 'bark_chips']);
+        foreach ([
+            ['vanda', 'hyponex_orchid'],
+            ['furan', 'hyponex_orchid'],
+            ['catasetum', 'hyponex_orchid'],
+            ['lycaste', 'molcoat'],
+            ['phalaenopsis', 'tosho'],
+        ] as [$category, $product]) {
+            $this->plant->update(['category' => $category]);
+            $this->log('2026-05-20', $product);
+            $this->getJson($this->endpoint)->assertOk()
+                ->assertJsonPath('evidence.product.dose', '未確認（容器の表示を確認）');
+        }
+
+        $this->plant->update(['category' => 'cymbidium']);
+        $this->log('2026-05-21', 'hyponex_orchid');
+        $this->getJson($this->endpoint)->assertOk()
+            ->assertJsonPath('evidence.product.dose', ['dilution' => 500, 'ml_per_2l' => 4]);
+
+        $this->plant->update(['category' => 'cattleya']);
+        $this->log('2026-05-22', 'hyponex_original');
+        $this->getJson($this->endpoint)->assertOk()
+            ->assertJsonPath('evidence.product.dose.dilution', 2000);
+    }
+
+    public function test_guidelines_match_documented_sections_and_growth_months(): void
+    {
+        $expected = [
+            'phalaenopsis' => ['コチョウラン', [5, 6, 7, 8, 9]],
+            'cattleya' => ['カトレア', [4, 5, 6, 7, 8, 9]],
+            'mini_phalaenopsis' => ['ミニコチョウラン', null],
+            'cymbidium' => ['シンビジウム', [4, 5, 6, 7, 8, 9]],
+            'dendrobium_kingianum' => ['デンドロビウム・キンギアナム系', [5, 6, 7]],
+            'dendrobium_phalaen' => ['デンドロビウム・デンファレ系', [5, 6, 7, 8, 9]],
+            'dendrobium_nobile' => ['デンドロビウム・ノビル系', null],
+            'mini_cattleya' => ['ミニカトレア', null],
+            'vanda' => ['バンダ', null],
+            'paphiopedilum' => ['パフィオペディラム', [5, 6, 7, 8, 9, 10]],
+            'furan' => ['フウラン', null],
+            'coelogyne' => ['セロジネ', [5, 6, 7, 8, 9]],
+            'catasetum' => ['カタセタム', null],
+            'epidendrum' => ['エピデンドラム', null],
+            'oncidium' => ['オンシジウム', null],
+            'lycaste' => ['リカステ', null],
+            'zygopetalum' => ['ジゴペタラム', [4, 5, 6, 7, 8, 9]],
+            'odontoglossum' => ['オドントグロッサム', null],
+        ];
+        $guidelines = $this->resourceData('orchid-fertilizing-guidelines');
+        $repotting = $this->resourceData('orchid-repotting-guidelines');
+        $this->assertEqualsCanonicalizing(array_values(array_diff(OrchidPlant::CATEGORIES, ['other_orchid'])), array_keys($expected));
+        $this->assertSame(array_keys($expected), array_keys($guidelines));
+        foreach ($expected as $key => [$section, $months]) {
+            $this->assertSame($section, $guidelines[$key]['section'], $key);
+            $this->assertSame($section, $repotting[$key]['section'], $key);
+            $this->assertSame($months, $guidelines[$key]['growth_months'], $key);
+            $this->assertNotEmpty($guidelines[$key]['growth_months_source'], $key);
+            $this->assertNotEmpty($guidelines[$key]['sources'], $key);
+            $this->assertTrue($guidelines[$key]['provisional'], $key);
+        }
+    }
+
+    public function test_products_match_documented_numeric_examples(): void
+    {
+        $products = $this->resourceData('orchid-fertilizing-products');
+        $this->assertSame([
+            'cymbidium' => ['months' => [3, 4, 5, 6, 7, 8, 9], 'dilution' => 500, 'ml_per_2l' => 4],
+            'dendrobium_nobile' => ['months' => [3, 4, 5, 6, 7], 'dilution' => 1000, 'ml_per_2l' => 2],
+            'oncidium' => ['months' => [4, 5, 6, 9, 10], 'dilution' => 1000, 'ml_per_2l' => 2],
+            'cattleya' => ['months' => [4, 5, 6], 'dilution' => 2000, 'ml_per_2l' => 1],
+            'phalaenopsis' => ['months' => [4, 5, 6, 9, 10], 'dilution' => 2000, 'ml_per_2l' => 1],
+            'general' => ['months' => [4, 5, 6, 9, 10], 'dilution' => 2000, 'ml_per_2l' => 1],
+        ], $products['hyponex_orchid']['table']);
+        $this->assertSame(7, $products['hyponex_orchid']['interval_days']);
+        $this->assertSame(['cymbidium' => [4 => 7, 6 => 15, 7 => 18], 'listed' => [3 => 1, 4 => 2, 5 => 3]], $products['molcoat']['grams']);
+        $this->assertSame(1000, $products['hyponex_original']['dilution']);
+        $this->assertSame(2000, $products['gaviota_neo']['dilution']);
+        $this->assertSame(7, $products['gaviota_neo']['interval_days']);
+        $this->assertArrayNotHasKey('dilution', $products['tosho']);
+        foreach ($products as $product) {
+            $this->assertNotEmpty($product['document']);
+            $this->assertTrue($product['provisional']);
+        }
+    }
+
+    private function resourceData(string $name): array
+    {
+        return json_decode(file_get_contents(resource_path("data/{$name}.json")), true, flags: JSON_THROW_ON_ERROR);
     }
 
     private function historyEndpoint(): string
