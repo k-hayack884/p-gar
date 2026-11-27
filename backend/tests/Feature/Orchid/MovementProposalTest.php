@@ -35,13 +35,13 @@ final class MovementProposalTest extends TestCase
         Http::preventStrayRequests();
         $this->travelTo(Carbon::parse('2026-11-27 10:00', 'Asia/Tokyo'));
         $this->owner = UserFactory::new()->create();
-        $this->site = Site::query()->create(['user_id' => $this->owner->id, 'name' => '拠点']);
+        $this->site = Site::query()->create(['user_id' => $this->owner->getKey(), 'name' => '拠点']);
         $this->zone = $this->zone('outdoor_shade');
         $this->plant = Plant::query()->create([
-            'user_id' => $this->owner->id, 'zone_id' => $this->zone->id,
+            'user_id' => $this->owner->getKey(), 'zone_id' => $this->zone->getKey(),
             'category' => 'cattleya', 'name' => '蘭',
         ]);
-        $this->endpoint = "/api/orchid/plants/{$this->plant->id}/movement-proposal";
+        $this->endpoint = "/api/orchid/plants/{$this->plant->getKey()}/movement-proposal";
         $this->actingAs($this->owner);
     }
 
@@ -80,6 +80,10 @@ final class MovementProposalTest extends TestCase
             ->assertJsonPath('status', '確認')->assertJsonPath('reasons.0.type', 'forecast')
             ->assertJsonPath('unconfirmed.0', '屋外の最低気温予報を確認してください。');
 
+        $this->zone->update(['exposure' => 'indoor']);
+        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', '確認')
+            ->assertJsonPath('unconfirmed.0', '屋外の最低気温予報を確認してください。');
+
         $this->zone->update(['exposure' => null]);
         $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', '確認')
             ->assertJsonPath('status', '確認')->assertJsonPath('reasons.0.type', 'zone')
@@ -91,11 +95,11 @@ final class MovementProposalTest extends TestCase
         $this->zone->update(['exposure' => 'indoor']);
         $shade = $this->zone('outdoor_shade');
         $sun = $this->zone('outdoor_part_sun');
-        $otherSite = Site::query()->create(['user_id' => $this->owner->id, 'name' => '別拠点']);
+        $otherSite = Site::query()->create(['user_id' => $this->owner->getKey(), 'name' => '別拠点']);
         $this->zone('outdoor_shade', $otherSite);
         $this->zone('outdoor_shade')->update(['cultivation_type' => 'vegetable']);
         $foreign = UserFactory::new()->create();
-        $foreignSite = Site::query()->create(['user_id' => $foreign->id, 'name' => '別の拠点']);
+        $foreignSite = Site::query()->create(['user_id' => $foreign->getKey(), 'name' => '別の拠点']);
         $this->zone('outdoor_shade', $foreignSite);
 
         $this->forecast(14.9);
@@ -105,6 +109,7 @@ final class MovementProposalTest extends TestCase
         $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', '屋外へ移動してよい')
             ->assertJsonPath('status', '屋外へ移動してよい')->assertJsonPath('reasons.0.type', 'forecast')
             ->assertJsonPath('due_on', null)
+            ->assertJsonPath('unconfirmed', [])
             ->assertJsonPath('destination_candidates', [
                 $shade->only(['id', 'site_id', 'name', 'exposure']),
                 $sun->only(['id', 'site_id', 'name', 'exposure']),
@@ -126,7 +131,7 @@ final class MovementProposalTest extends TestCase
         $this->assertDatabaseCount('orchid_movement_proposals', 1);
 
         $destination = $this->zone('indoor');
-        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('destination_candidates.0.id', $destination->id);
+        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('destination_candidates.0.id', $destination->getKey());
         $this->assertDatabaseCount('orchid_movement_proposals', 2);
     }
 
@@ -265,14 +270,14 @@ final class MovementProposalTest extends TestCase
 
     public function test_only_the_plants_site_forecast_determines_the_proposal(): void
     {
-        $otherSite = Site::query()->create(['user_id' => $this->owner->id, 'name' => '別拠点']);
+        $otherSite = Site::query()->create(['user_id' => $this->owner->getKey(), 'name' => '別拠点']);
         foreach ([[$this->site, $otherSite], [$otherSite, $this->site]] as [$plantSite, $coldSite]) {
-            $this->zone->update(['site_id' => $plantSite->id]);
+            $this->zone->update(['site_id' => $plantSite->getKey()]);
             $this->storeForecast(['2026-11-28T01:00' => 20], $plantSite);
             $this->storeForecast(['2026-11-28T01:00' => 5.5], $coldSite);
             $this->getJson($this->endpoint)->assertOk()
                 ->assertJsonPath('action', '今回は移動なし')
-                ->assertJsonPath('evidence.forecast.site_id', $plantSite->id)
+                ->assertJsonPath('evidence.forecast.site_id', $plantSite->getKey())
                 ->assertJsonPath('evidence.forecast.daily_minimum_c.2026-11-28', 20);
         }
     }
@@ -315,9 +320,14 @@ final class MovementProposalTest extends TestCase
         $this->storeForecast(['2026-11-28T01:00' => 20], failed: true);
         foreach (['indoor', 'outdoor_shade'] as $exposure) {
             $this->zone->update(['exposure' => $exposure]);
-            $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', '確認')
+            $reply = $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', '確認')
+                ->assertJsonPath('reasons.0.type', 'forecast')
                 ->assertJsonPath('unconfirmed.0', $message)
                 ->assertJsonPath('evidence.forecast.last_fetch_succeeded', false);
+            $this->assertStringNotContainsString('屋外管理の条件である', implode(' ', array_column($reply->json('reasons'), 'text')));
+            if ($exposure === 'indoor') {
+                $reply->assertJsonPath('unconfirmed.1', '室温の実測値を入力してください');
+            }
         }
         $this->storeForecast(['2026-11-28T01:00' => 11], failed: true);
         $reply = $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', '室内へ移動')
@@ -331,7 +341,7 @@ final class MovementProposalTest extends TestCase
         $site ??= $this->site;
 
         return Zone::query()->create([
-            'user_id' => $site->user_id, 'site_id' => $site->id, 'name' => $exposure,
+            'user_id' => $site->getAttribute('user_id'), 'site_id' => $site->getKey(), 'name' => $exposure,
             'cultivation_type' => Zone::ORCHID_CULTIVATION_TYPE, 'exposure' => $exposure,
         ]);
     }
@@ -353,7 +363,7 @@ final class MovementProposalTest extends TestCase
         foreach ($temperatures as $time => $temperature) {
             $hourly[] = ['time' => $time, 'temperature_2m' => $temperature];
         }
-        DB::table('site_weather_forecasts')->updateOrInsert(['site_id' => ($site ?? $this->site)->id], [
+        DB::table('site_weather_forecasts')->updateOrInsert(['site_id' => ($site ?? $this->site)->getKey()], [
             'last_success_at' => $failed ? $now->copy()->subWeek() : $now,
             'last_failure_at' => $failed ? $now : null,
             'hourly' => json_encode($hourly, JSON_THROW_ON_ERROR),
