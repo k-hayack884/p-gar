@@ -90,6 +90,17 @@ final class FertilizingProposalTest extends TestCase
         $this->getJson($this->historyEndpoint())->assertOk()->assertJsonCount(7, 'data');
     }
 
+    public function test_history_requires_quantity_and_valid_uuid_and_date(): void
+    {
+        $entry = ['worked_at' => '2026-05-31', 'product_key' => 'hyponex_orchid', 'quantity' => '1mL/2L'];
+        $this->postJson($this->historyEndpoint(), array_diff_key($entry, ['quantity' => true]))
+            ->assertUnprocessable()->assertJsonValidationErrors('quantity');
+        $this->postJson($this->historyEndpoint(), $entry + ['client_uuid' => 'invalid-uuid'])
+            ->assertUnprocessable()->assertJsonValidationErrors('client_uuid');
+        $this->postJson($this->historyEndpoint(), array_replace($entry, ['worked_at' => 'tomorrow']))
+            ->assertUnprocessable()->assertJsonValidationErrors('worked_at');
+    }
+
     public function test_latest_history_excludes_future_and_unrelated_records(): void
     {
         $this->log('2026-05-20');
@@ -147,6 +158,18 @@ final class FertilizingProposalTest extends TestCase
         }
     }
 
+    public function test_repotting_recovery_uses_latest_repotting_at_jst_day_start(): void
+    {
+        $this->log('2026-05-01', 'gaviota_neo');
+        $this->log('2026-05-01', attributes: ['work_type' => 'repotting', 'product_key' => null]);
+        $latest = $this->log('2026-05-10 22:00:00', attributes: ['work_type' => 'repotting', 'product_key' => null]);
+
+        $this->travelTo(Carbon::parse('2026-05-24 00:00:00', 'Asia/Tokyo'));
+        $this->getJson($this->endpoint)->assertOk()
+            ->assertJsonPath('evidence.work_history.previous_repotting.id', $latest->getKey())
+            ->assertJsonPath('status', '確認');
+    }
+
     public function test_coating_boundaries_and_known_pot_dose(): void
     {
         $this->plant->update(['pot_size' => '４号', 'growing_medium' => 'sphagnum']);
@@ -167,6 +190,20 @@ final class FertilizingProposalTest extends TestCase
         $this->plant->update(['pot_size' => '8号']);
         $this->getJson($this->endpoint)->assertOk()
             ->assertJsonPath('evidence.product.dose', '未確認（容器の表示を確認）');
+    }
+
+    public function test_molcoat_dose_requires_supported_medium_pot_label_and_category(): void
+    {
+        $this->log('2026-05-20', 'molcoat');
+        foreach ([
+            ['cattleya', '4号', 'akadama'],
+            ['cattleya', '4', 'bark_chips'],
+            ['mini_phalaenopsis', '4号', 'bark_chips'],
+        ] as [$category, $potSize, $medium]) {
+            $this->plant->update(['category' => $category, 'pot_size' => $potSize, 'growing_medium' => $medium]);
+            $this->getJson($this->endpoint)->assertOk()
+                ->assertJsonPath('evidence.product.dose', '未確認（容器の表示を確認）');
+        }
     }
 
     public function test_missing_inputs_and_unidentified_have_safe_fallback(): void
@@ -278,6 +315,7 @@ final class FertilizingProposalTest extends TestCase
             $this->travelTo(Carbon::parse('2026-08-15', 'Asia/Tokyo'));
             $this->getJson($this->endpoint)->assertOk()
                 ->assertJsonPath('status', '確認')->assertJsonPath('due_on', null)
+                ->assertJsonPath('action', '株の状態や肥料の表示を確認する')
                 ->assertJsonPath('reasons.0.type', 'guideline')
                 ->assertJsonPath('evidence.guideline.status', '暫定案')
                 ->assertJsonPath('evidence.product.dose.dilution', 2000);
@@ -347,6 +385,18 @@ final class FertilizingProposalTest extends TestCase
         }
     }
 
+    public function test_fertilizing_guidelines_preserve_reviewed_source_and_season_details(): void
+    {
+        $guidelines = $this->resourceData('orchid-fertilizing-guidelines');
+        $this->assertSame('ハイポネックスの原液の例（4〜9月）', $guidelines['cattleya']['growth_months_source']);
+        $this->assertSame(['https://hyponex-gardenshop.net/hpgen/HPB/entries/8.html', 'https://www.joga.or.jp/%E3%82%AB%E3%83%88%E3%83%AC%E3%82%A2', 'https://www.pref.mie.lg.jp/fukyuc/hp/31289030012.htm'], $guidelines['cattleya']['sources']);
+        $this->assertSame('JOGAは3〜6月に置肥2回と液肥を月2〜3回の例を示す。別の例として[ハイポネックス](https://hyponex-gardenshop.net/hpgen/HPB/entries/8.html)は植え替え約1か月後から、生育旺盛な4〜9月に「ハイポネックス原液」2,000倍を週1回とする。常時液肥を与えない。 **指定肥料:** 指定液肥6:6:6はメーカー表のカトレア欄（2,000倍、4〜6月）が基本例。モルコートは鉢号・材料別の上表を参照。', $guidelines['cattleya']['fertilizing']);
+        $this->assertSame('洋ランのカテゴリ別栽培基準（試作）', $guidelines['cattleya']['document']);
+        $this->assertSame([10, 11, 12, 1, 2, 3, 4], $guidelines['phalaenopsis']['rest_months']);
+        $this->assertSame(['週1回'], $guidelines['phalaenopsis']['liquid_frequency']);
+        $this->assertSame('5〜9月の生育期に薄い液肥を週1回、10〜翌4月は休むのが東海市の例。別例として[福岡市植物園](https://botanical-garden.city.fukuoka.lg.jp/soudan/)は植え替え約1か月後から2,000〜5,000倍（製品名記載なし）を水やり時に施す。両例の頻度・濃度を組み合わせた検証ではない。 **指定肥料:** 指定液肥6:6:6はメーカー表のコチョウラン欄（2,000倍、4〜6月・9〜10月）を基本例とする。固形のモルコートは鉢号・材料別の上表を参照。', $guidelines['phalaenopsis']['fertilizing']);
+    }
+
     public function test_products_match_documented_numeric_examples(): void
     {
         $products = $this->resourceData('orchid-fertilizing-products');
@@ -363,6 +413,9 @@ final class FertilizingProposalTest extends TestCase
         $this->assertSame(1000, $products['hyponex_original']['dilution']);
         $this->assertSame(2000, $products['gaviota_neo']['dilution']);
         $this->assertSame(7, $products['gaviota_neo']['interval_days']);
+        $this->assertSame('https://www.10-40.jp/column_jp/detail.php?co=212', $products['tosho']['source']);
+        $this->assertSame('4:6:2', $products['tosho']['npk']);
+        $this->assertSame('東商「洋ランの肥料」500g', $products['tosho']['name']);
         $this->assertArrayNotHasKey('dilution', $products['tosho']);
         foreach ($products as $product) {
             $this->assertNotEmpty($product['document']);
