@@ -36,6 +36,7 @@ final readonly class MovementProposal
         $outdoorMinimum = $guideline['outdoor_minimum_c'] ?? null;
         $forecast = $this->forecast($user, $outdoor || ($indoor && $outdoorMinimum !== null) ? $zone : null, $now);
         $daily = $forecast['daily_minimum_c'] ?? [];
+        $fetchFailed = ($forecast['last_fetch_succeeded'] ?? null) === false;
         $coldDay = null;
         foreach ($daily as $day => $temperature) {
             if ($minimum !== null && $temperature < $minimum) {
@@ -55,7 +56,11 @@ final readonly class MovementProposal
             $rules[] = ['確認', 'guideline', 'カテゴリに適用できる最低温度の目安は未確認です。', null];
         }
         if ($outdoor && $coldDay !== null) {
-            $rules[] = ['室内へ移動', 'forecast', "屋外の最低気温予報が{$coldDay}に目安の{$minimum}℃を下回ります。", $coldDay];
+            $reason = "屋外の最低気温予報が{$coldDay}に目安の{$minimum}℃を下回ります。";
+            if ($fetchFailed) {
+                $reason .= '最新の取得に失敗している保存済みの予報による判定です。';
+            }
+            $rules[] = ['室内へ移動', 'forecast', $reason, $coldDay];
         }
         if (($outdoor || ($indoor && $outdoorMinimum !== null)) && $daily === []) {
             $unconfirmed[] = '屋外の最低気温予報を確認してください。';
@@ -65,6 +70,12 @@ final readonly class MovementProposal
             $unconfirmed[] = '屋外管理を開始できる数値条件を確認してください。';
         }
         $canMoveOut = $indoor && $outdoorMinimum !== null && $daily !== [] && min($daily) >= $outdoorMinimum;
+        if ($fetchFailed && ($canMoveOut || ($outdoor && $rules === []))) {
+            $message = '屋外の最低気温予報の最新の取得に失敗しています。予報を確認してください。';
+            $unconfirmed[] = $message;
+            $rules[] = ['確認', 'forecast', $message, null];
+        }
+        $canMoveOut = $canMoveOut && ! $fetchFailed;
         if ($canMoveOut) {
             $rules[] = ['屋外へ移動してよい', 'forecast', "取得範囲の最低外気温予報が屋外管理の条件である{$outdoorMinimum}℃以上です。", null];
         }
@@ -89,7 +100,9 @@ final readonly class MovementProposal
         };
         $destinations = [];
         if ($destinationExposures !== []) {
-            $destinations = $zones->whereIn('exposure', $destinationExposures)->orderBy('id')
+            $destinations = $zones->where('site_id', $zone->getAttribute('site_id'))
+                ->where('cultivation_type', Zone::ORCHID_CULTIVATION_TYPE)
+                ->whereIn('exposure', $destinationExposures)->orderBy('id')
                 ->get(['id', 'site_id', 'name', 'exposure'])->toArray();
             if ($destinations === []) {
                 $reasons[] = ['type' => 'zone', 'text' => '条件に合う登録済みの置き場がありません。'];
