@@ -89,7 +89,9 @@ final class RepottingProposalTest extends TestCase
             ->assertJsonPath('status', '経過観察')
             ->assertJsonPath('evidence.season.month_jst', 11)
             ->assertJsonPath('evidence.guideline.source.provisional', true)
+            ->assertJsonPath('evidence.guideline.source.section', 'コチョウラン')
             ->assertJsonPath('evidence.guideline.status', '暫定案')
+            ->assertJsonPath('reasons.1.type', 'guideline')
             ->assertJsonPath('uncertainty', null)
             ->assertJsonStructure(['evidence' => [
                 'guideline' => ['category', 'status', 'source'], 'observation' => ['record', 'used', 'fields'],
@@ -101,6 +103,7 @@ final class RepottingProposalTest extends TestCase
             $this->assertContains($field, $first->json('unconfirmed'));
         }
         $calculatedAt = DB::table('orchid_repotting_proposals')->value('calculated_at');
+        $this->assertSame('2026-11-25 01:30:00', $calculatedAt);
         $this->travel(1)->minutes();
         $this->getJson($this->endpoint)->assertExactJson($first->json());
         $this->assertSame($calculatedAt, DB::table('orchid_repotting_proposals')->value('calculated_at'));
@@ -168,6 +171,15 @@ final class RepottingProposalTest extends TestCase
         }
     }
 
+    public function test_phalaenopsis_repotting_guideline_preserves_reviewed_values(): void
+    {
+        $guidelines = json_decode(file_get_contents(resource_path('data/orchid-repotting-guidelines.json')), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame('花後、最低気温15℃以上となる5〜6月（別例は5〜7月）', $guidelines['phalaenopsis']['timing']);
+        $this->assertSame(['https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003086.html', 'https://www.agris.or.jp/agriculture/garden/flower/kochoran.html'], $guidelines['phalaenopsis']['sources']);
+        $this->assertSame('花後、最低気温15℃以上となる5〜6月が目安。水ゴケの傷みや鉢が小さくなった時に行う。JAあいち知多は5〜7月を例示。', $guidelines['phalaenopsis']['repotting']);
+        $this->assertSame('洋ランのカテゴリ別栽培基準（試作）', $guidelines['phalaenopsis']['document']);
+    }
+
     public function test_observations_are_scoped_to_the_plant_and_ordered_by_time_then_id(): void
     {
         $foreign = UserFactory::new()->create();
@@ -223,6 +235,17 @@ final class RepottingProposalTest extends TestCase
             ->assertJsonPath('evidence.work_history.previous_repotting_id', $valid->json('id'));
     }
 
+    public function test_history_orders_repotting_from_newest_to_oldest(): void
+    {
+        $newer = $this->postJson($this->historyEndpoint(), ['worked_at' => '2026-11-22'])->assertCreated();
+        $older = $this->postJson($this->historyEndpoint(), ['worked_at' => '2026-11-21'])->assertCreated();
+
+        $this->getJson($this->historyEndpoint())->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.id', $newer->json('id'))
+            ->assertJsonPath('data.1.id', $older->json('id'));
+    }
+
     public function test_uuid_collision_outside_repotting_scope_returns_conflict_without_leaking_memo(): void
     {
         $other = Plant::query()->create([
@@ -261,13 +284,38 @@ final class RepottingProposalTest extends TestCase
         $overdue = $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '準備');
         $reason = collect($overdue->json('reasons'))->firstWhere('sources', $overdue->json('evidence.guideline.source.sources'));
         $this->assertNotEmpty($reason['sources']);
+        $this->assertStringContainsString('2〜3年に1回', $reason['text']);
         $this->assertStringContainsString('鉢詰まり', $reason['text']);
 
         $this->plant->update(['category' => 'phalaenopsis']);
         $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '経過観察');
         $this->plant->update(['category' => 'cattleya']);
         $this->observe('2027-01-01 10:00:00', ['flowering' => '開花中']);
-        $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '経過観察');
+        $flowering = $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '経過観察');
+        $this->assertSame([], array_column($flowering->json('reasons'), 'sources'));
+    }
+
+    public function test_cycle_expires_after_the_jst_anniversary_instant(): void
+    {
+        $this->plant->update(['category' => 'cattleya']);
+        $this->postJson($this->historyEndpoint(), ['worked_at' => '2024-01-01'])->assertCreated();
+
+        foreach ([
+            '2026-12-31 00:00:00' => '経過観察',
+            '2027-01-01 00:00:00' => '経過観察',
+            '2027-01-01 00:00:01' => '準備',
+        ] as $time => $status) {
+            $this->travelTo(Carbon::parse($time, 'Asia/Tokyo'));
+            $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', $status);
+        }
+    }
+
+    public function test_missing_medium_is_only_unconfirmed_for_furan(): void
+    {
+        $this->plant->update(['category' => 'cattleya', 'growing_medium' => null]);
+        $response = $this->getJson($this->endpoint)->assertOk();
+
+        $this->assertNotContains('growing_medium', $response->json('unconfirmed'));
     }
 
     public function test_furan_medium_and_zygopetalum_root_growth_have_distinct_rules(): void
