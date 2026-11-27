@@ -1,0 +1,227 @@
+{
+  "phalaenopsis": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "コチョウラン / 温度・置き場所",
+    "sources": [
+      "https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003086.html"
+    ],
+    "provisional": true,
+    "minimum_c": 15,
+    "temperature_placement": "通常の管理では最低15℃以上を目安にし、寒い時期は室内に置く。暖房の温風を直接当てない。東海市は購入した開花株について最低13℃を別途示しているが、一般管理の推奨値としては15℃以上を採用する。",
+    "outdoor_minimum_c": null,
+    "outdoor_basis": null
+  },
+  "cattleya": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "カトレア / 温度・置き場所",
+    "sources": [
+      "https://www.joga.or.jp/%E3%82%AB%E3%83%88%E3%83%AC%E3%82%A2",
+      "https://www.pref.mie.lg.jp/fukyuc/hp/31289030012.htm"
+    ],
+    "provisional": true,
+    "minimum_c": 12,
+    "temperature_placement": "冬は室内などで最低12℃以上を目安にする。屋外管理は最低外気温が15℃以上となってから、風通しのよい場所で行う。三重県は冬10℃以上と記載しており、ここではJOGAの管理目安を採用した。",
+    "outdoor_minimum_c": 15,
+    "outdoor_basis": "屋外管理は最低外気温が15℃以上となってから、風通しのよい場所で行う。"
+  },
+  "mini_phalaenopsis": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "ミニコチョウラン / 温度・置き場所",
+    "sources": [
+      "https://www.rakuten.co.jp/morimizuki/contents/mini/kochouran/sodatekata/"
+    ],
+    "provisional": true,
+    "minimum_c": 15,
+    "temperature_placement": "室内の18〜25℃程度を理想とし、冬はできれば最低15℃以上。冷える窓際や暖房の風を避ける。",
+    "outdoor_minimum_c": null,
+    "outdoor_basis": null
+  },
+  "cymbidium": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "シンビジウム / 温度・置き場所",
+    "sources": [
+      "https://www.joga.or.jp/シンビジューム"
+    ],
+    "provisional": true,
+    "minimum_c": 10,
+    "temperature_placement": "春〜秋は風通しよく、霜の前に室内へ。冬は最低10℃以上を管理の目安にする。",
+    "outdoor_minimum_c": null,
+    "outdoor_basis": null
+  },
+  "dendrobium_kingianum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "デンドロビウム・キンギアナム系 / 温度・置き場所",
+    "sources": [
+      "https://www.joga.or.jp/デンドロビューム-キンギアナムタイプ",
+      "https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003080.html"
+    ],
+    "provisional": true,
+    "minimum_c": 8,
+    "temperature_placement": "霜の心配がない時期は風通しのよい戸外、霜の前に室内へ。東海市は低温性の冬の最低温度を8℃以上とする。JOGAは交配種に約10℃必要なものもあるとし、個体差に注意する。",
+    "outdoor_minimum_c": null,
+    "outdoor_basis": "霜の心配がない時期は風通しのよい戸外、霜の前に室内へ。"
+  },
+  "dendrobium_phalaen": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "デンドロビウム・デンファレ系 / 温度・置き場所",
+    "sources": [
+      "https://www.joga.or.jp/デンドロビューム-デンファレタイプ",
+      "https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003080.html"
+    ],
+    "provisional": true,
+    "minimum_c": 15,
+    "temperature_placement": "高温性で、東海市は冬の最低15℃以上を示す。寒くなる前に室内へ入れる。ノビル系と同じ低温管理をしない。",
+    "outdoor_minimum_c": null,
+    "outdoor_basis": null
+  },
+  "dendrobium_nobile": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "デンドロビウム・ノビル系 / 温度・置き場所",
+    "sources": [
+      "https://www.joga.or.jp/デンドロビューム-ノビルタイプ",
+      "https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003080.html"
+    ],
+    "provisional": true,
+    "minimum_c": null,
+    "temperature_placement": "春〜秋は風通しのよい場所に置き、霜の前に室内へ。花芽形成に秋の低温が関係する。東海市は冬の目安を系統別表で10℃以上、年間表では5℃以上としており、品種差を考慮して管理を確認する。",
+    "outdoor_minimum_c": null,
+    "outdoor_basis": null
+  },
+  "mini_cattleya": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "ミニカトレア / 温度・置き場所",
+    "sources": [
+      "https://www.joga.or.jp/ミニカトレア",
+      "https://www.worldflower.net/shop/growth/g0007?ima=4121&site=w1"
+    ],
+    "provisional": true,
+    "minimum_c": 12,
+    "temperature_placement": "冬は室内の明るい場所に置き、最低12℃以上を目安にする。交配による差がある。",
+    "outdoor_minimum_c": null,
+    "outdoor_basis": null
+  },
+  "vanda": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "バンダ / 温度・置き場所",
+    "sources": [
+      "https://www.joga.or.jp/バンダ"
+    ],
+    "provisional": true,
+    "minimum_c": 15,
+    "temperature_placement": "暖かい時期は風通しのよい場所に置き、外気が15℃を下回る前に室内へ。冬に生育させる場合は最低15℃以上が望ましい。",
+    "outdoor_minimum_c": null,
+    "outdoor_basis": "暖かい時期は風通しのよい場所に置き、外気が15℃を下回る前に室内へ。"
+  },
+  "paphiopedilum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "パフィオペディラム / 温度・置き場所",
+    "sources": [
+      "https://www.joga.or.jp/パフィオペディラム"
+    ],
+    "provisional": true,
+    "minimum_c": null,
+    "temperature_placement": "室内管理を基本とする。低温性から高温性まで幅があるため、一律の最低温度は決めず種類を確認する。",
+    "outdoor_minimum_c": null,
+    "outdoor_basis": null
+  },
+  "furan": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "フウラン / 温度・置き場所",
+    "sources": [
+      "https://www.engei.net/guides/detail?guide=1380"
+    ],
+    "provisional": true,
+    "minimum_c": null,
+    "temperature_placement": "風通しよく管理し、冬は北風を避ける。凍結しない場所に置く。",
+    "outdoor_minimum_c": null,
+    "outdoor_basis": null
+  },
+  "coelogyne": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "セロジネ / 温度・置き場所",
+    "sources": [
+      "https://www.yasashi.info/se_00003g.htm",
+      "https://love-evergreen.com/evergreenpost/post/6624"
+    ],
+    "provisional": true,
+    "minimum_c": null,
+    "temperature_placement": "高温性・低温性で耐寒性が異なる。出典でも高温性の最低温度は10℃以上と15℃を示す例があり、種類を確認して保温する。",
+    "outdoor_minimum_c": null,
+    "outdoor_basis": null
+  },
+  "catasetum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "カタセタム / 温度・置き場所",
+    "sources": [
+      "https://yasashi.info/ka_00020g.htm",
+      "https://www.aos.org/orchid-care/care-sheets/catasetum-culture-sheet"
+    ],
+    "provisional": true,
+    "minimum_c": 10,
+    "temperature_placement": "寒くなる前に室内へ入れ、冬は10℃以上、可能なら13℃を目安に保温する。",
+    "outdoor_minimum_c": null,
+    "outdoor_basis": null
+  },
+  "epidendrum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "エピデンドラム / 温度・置き場所",
+    "sources": [
+      "https://www.aos.org/orchid-care/orchid-care-basics/reedstem-epidendrum-culture"
+    ],
+    "provisional": true,
+    "minimum_c": 10,
+    "temperature_placement": "暖かい季節は環境に応じて屋外も可能。寒い地域では室内に取り込む。AOSの栽培例では夜間最低約10℃を保つが、種類により確認する。",
+    "outdoor_minimum_c": null,
+    "outdoor_basis": "暖かい季節は環境に応じて屋外も可能。寒い地域では室内に取り込む。"
+  },
+  "oncidium": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "オンシジウム / 温度・置き場所",
+    "sources": [
+      "https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003082.html",
+      "https://www.joga.or.jp/オンシジューム"
+    ],
+    "provisional": true,
+    "minimum_c": 10,
+    "temperature_placement": "系統により異なる。暖かい時期は風通しよく、冬は室内へ。JOGAは冬10℃以上を望ましい管理例としている。",
+    "outdoor_minimum_c": null,
+    "outdoor_basis": null
+  },
+  "lycaste": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "リカステ / 温度・置き場所",
+    "sources": [
+      "https://www.joga.or.jp/リカステ"
+    ],
+    "provisional": true,
+    "minimum_c": null,
+    "temperature_placement": "暑さへの強さに種類差がある。夏は涼しく風通しよく、冬は室内で管理する。",
+    "outdoor_minimum_c": null,
+    "outdoor_basis": null
+  },
+  "zygopetalum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "ジゴペタラム / 温度・置き場所",
+    "sources": [
+      "https://www.joga.or.jp/ジゴペタラム"
+    ],
+    "provisional": true,
+    "minimum_c": 10,
+    "temperature_placement": "春〜秋は涼しく風通しのよい場所、冬は室内へ。JOGAは最低10℃あれば生育するとしている。",
+    "outdoor_minimum_c": null,
+    "outdoor_basis": null
+  },
+  "odontoglossum": {
+    "document": "洋ランのカテゴリ別栽培基準（試作）",
+    "section": "オドントグロッサム / 温度・置き場所",
+    "sources": [
+      "https://www.joga.or.jp/オドントグロッサム",
+      "https://www.rhs.org.uk/plants/oncidium-orchids/cool/growing-guide"
+    ],
+    "provisional": true,
+    "minimum_c": null,
+    "temperature_placement": "冷涼な環境を好み、特に日本の夏の高温に弱い。涼しい場所と風通しを確保し、品種に応じて冬の保温を確認する。",
+    "outdoor_minimum_c": null,
+    "outdoor_basis": null
+  }
+}
