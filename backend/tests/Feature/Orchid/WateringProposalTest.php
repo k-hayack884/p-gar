@@ -334,6 +334,20 @@ final class WateringProposalTest extends TestCase
         }
     }
 
+    public function test_phalaenopsis_watering_guideline_preserves_the_reviewed_text_and_source(): void
+    {
+        $guidelines = json_decode(file_get_contents(resource_path('data/orchid-watering-guidelines.json')), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertSame(
+            '春から秋は植え込み材料が乾いたらたっぷり与え、長雨や低温時は控える。冬は乾かし気味にし、過湿を避ける。固定の日数より鉢内の乾き具合を優先する。',
+            $guidelines['phalaenopsis']['watering'],
+        );
+        $this->assertSame(
+            ['https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003086.html'],
+            $guidelines['phalaenopsis']['sources'],
+        );
+    }
+
     public function test_failed_and_foreign_photo_analyses_are_excluded(): void
     {
         $photoAttributes = [
