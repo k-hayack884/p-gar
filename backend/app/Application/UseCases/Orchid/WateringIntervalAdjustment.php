@@ -38,7 +38,7 @@ final class WateringIntervalAdjustment
         };
 
         $epoch = $epochAt($lastWatering);
-        if ($epoch === null || $epoch->zone_id === null
+        if ($epoch === null || $epoch->version !== $epochs->first()?->version || $epoch->zone_id === null
             || Zone::query()->where('user_id', $userId)->find($epoch->zone_id)?->getAttribute('exposure') !== 'indoor') {
             return null;
         }

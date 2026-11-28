@@ -12,7 +12,7 @@
     },
     "cattleya": {
         "document": "洋ランの既定の水やり間隔（暫定）",
-        "section": "山野井洋蘭「栽培の手引き」Q4",
+        "section": "カトレア",
         "sources": ["https://www.ran-yamanoi.com/communication/post-959/"],
         "provisional": true,
         "interval_days": 7,

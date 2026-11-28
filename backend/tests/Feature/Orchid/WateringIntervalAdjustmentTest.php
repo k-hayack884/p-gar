@@ -46,11 +46,11 @@ final class WateringIntervalAdjustmentTest extends TestCase
     {
         $data = json_decode(file_get_contents(resource_path('data/orchid-watering-intervals.json')), true, flags: JSON_THROW_ON_ERROR);
         self::assertSame([
-            'phalaenopsis' => [8.5, ['https://www.ebinayouran.com/howto.html']],
-            'cattleya' => [7, ['https://www.ran-yamanoi.com/communication/post-959/']],
-            'mini_phalaenopsis' => [7, ['https://www.kochoran.ne.jp/midi/']],
-            'cymbidium' => [2.5, ['https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003078.html', 'https://uki-youranen.com/howto/']],
-        ], array_map(static fn (array $row): array => [$row['interval_days'], $row['sources']], $data));
+            'phalaenopsis' => [8.5, ['https://www.ebinayouran.com/howto.html'], '海老名洋蘭園「胡蝶蘭の育て方」水やり'],
+            'cattleya' => [7, ['https://www.ran-yamanoi.com/communication/post-959/'], 'カトレア'],
+            'mini_phalaenopsis' => [7, ['https://www.kochoran.ne.jp/midi/'], '幸福の胡蝶蘭屋さん「ミディ・ミニ胡蝶蘭の育て方」水やり'],
+            'cymbidium' => [2.5, ['https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003078.html', 'https://uki-youranen.com/howto/'], '東海市「シンビジウムの年間管理表」水やり、うき洋蘭園「家での管理方法(水やり)」春'],
+        ], array_map(static fn (array $row): array => [$row['interval_days'], $row['sources'], $row['section']], $data));
         foreach ($data as $row) {
             self::assertTrue($row['provisional']);
         }
@@ -212,6 +212,78 @@ final class WateringIntervalAdjustmentTest extends TestCase
         self::assertSame(6, WateringIntervalAdjustment::clamp(5.5, 5, 12));
         self::assertSame(12, WateringIntervalAdjustment::clamp(13, 5, 12));
         self::assertNull(WateringIntervalAdjustment::clamp(4, 5, 3));
+    }
+
+    public function test_moving_outdoors_after_last_watering_preserves_the_unadjusted_response(): void
+    {
+        $plant = Plant::query()->findOrFail($this->plantId);
+        $outdoor = Zone::query()->create([
+            'user_id' => $this->userId, 'site_id' => Zone::query()->findOrFail($this->zoneId)->site_id,
+            'name' => '屋外', 'cultivation_type' => Zone::ORCHID_CULTIVATION_TYPE,
+            'exposure' => 'outdoor_shade', 'rain_exposure' => 'sheltered',
+        ]);
+        $this->assertEpochChangeDisablesAdjustment(function () use ($plant, $outdoor): void {
+            $plant->update(['zone_id' => $outdoor->getKey()]);
+            $this->epoch('2026-11-24 07:00:00');
+            DB::table('orchid_condition_epochs')->where('plant_id', $this->plantId)->where('version', 2)
+                ->update(['zone_id' => $outdoor->getKey()]);
+        });
+    }
+
+    public function test_repotting_after_last_watering_preserves_the_unadjusted_response(): void
+    {
+        $this->assertEpochChangeDisablesAdjustment(fn () => $this->epoch('2026-11-24 07:00:00'));
+    }
+
+    private function assertEpochChangeDisablesAdjustment(callable $changeEpoch): void
+    {
+        $this->cycle('2026-11-04', '2026-11-08');
+        $this->cycle('2026-11-10', '2026-11-16');
+        $this->cycle('2026-11-17', '2026-11-22');
+        $this->water('2026-11-24 06:00:00');
+        $endpoint = "/api/orchid/plants/{$this->plantId}/watering-proposal";
+        $this->getJson($endpoint)->assertOk()->assertJsonPath('evidence.interval_adjustment.sample_count', 3);
+
+        $changeEpoch();
+        $after = $this->getJson($endpoint)->assertOk()->assertJsonMissingPath('next_check_on')
+            ->assertJsonMissingPath('evidence.interval_adjustment')->getContent();
+        $observations = DB::table('observations')->where('plant_id', $this->plantId)
+            ->where('observed_at', '2026-11-08 08:00:00');
+        $observations->update(['pot_dryness' => 'まだ湿っていた']);
+        self::assertSame($this->getJson($endpoint)->assertOk()->getContent(), $after);
+    }
+
+    public function test_duplicate_and_nearby_waterings_cannot_inflate_the_sample_count(): void
+    {
+        $this->cycle('2026-11-04', '2026-11-08');
+        $this->cycle('2026-11-10', '2026-11-16');
+        $this->cycle('2026-11-17', '2026-11-22');
+        $lastWatering = '2026-11-17 06:00:00';
+        $before = $this->adjustment($lastWatering);
+
+        $this->water('2026-11-04 06:00:00');
+        self::assertNotNull($before);
+        self::assertSame($before, $this->adjustment($lastWatering));
+
+        $this->water('2026-11-04 06:00:01');
+        $after = $this->adjustment($lastWatering);
+        self::assertSame($before['next_check_on'], $after['next_check_on']);
+        self::assertSame(3, $after['evidence']['sample_count']);
+        self::assertSame($before['evidence']['median_days'], $after['evidence']['median_days']);
+        self::assertSame(['no_dry_observation' => 1], $after['evidence']['excluded_reasons']);
+    }
+
+    public function test_future_watering_is_ignored_by_the_proposal_and_cycle_exclusions(): void
+    {
+        $this->cycle('2026-11-04', '2026-11-08');
+        $this->cycle('2026-11-10', '2026-11-16');
+        $this->cycle('2026-11-17', '2026-11-22');
+        $endpoint = "/api/orchid/plants/{$this->plantId}/watering-proposal";
+        $before = $this->getJson($endpoint)->assertOk()->assertJsonPath('evidence.interval_adjustment.sample_count', 3)
+            ->getContent();
+
+        $this->water('2026-11-25 09:00:01');
+        self::assertSame($before, $this->getJson($endpoint)->assertOk()->getContent());
     }
 
     private function epoch(string $at): void
