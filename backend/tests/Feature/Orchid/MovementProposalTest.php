@@ -74,6 +74,27 @@ final class MovementProposalTest extends TestCase
         ];
     }
 
+    #[DataProvider('kingianumOutdoorBoundaries')]
+    public function test_kingianum_outdoor_minimum_boundary(int|float $temperature, string $action, ?string $deadline): void
+    {
+        $this->plant->update(['category' => 'dendrobium_kingianum']);
+        $this->forecast($temperature);
+        $this->getJson($this->endpoint)->assertOk()
+            ->assertJsonPath('action', $action)
+            ->assertJsonPath('due_on', $deadline);
+    }
+
+    public static function kingianumOutdoorBoundaries(): array
+    {
+        return [
+            'below' => [9.9, '室内へ移動', '2026-11-28'],
+            'equal' => [10, '今回は移動なし', null],
+            'above' => [10.1, '今回は移動なし', null],
+            'old threshold' => [8, '室内へ移動', '2026-11-28'],
+            'nine degrees' => [9, '室内へ移動', '2026-11-28'],
+        ];
+    }
+
     public function test_missing_forecast_and_unset_zone_are_reported(): void
     {
         $this->getJson($this->endpoint)->assertOk()->assertJsonPath('action', '確認')
@@ -187,7 +208,7 @@ final class MovementProposalTest extends TestCase
                 '春〜秋は風通しよく、霜の前に室内へ。冬は最低10℃以上を管理の目安にする。',
             ],
             'dendrobium_kingianum' => [
-                8, null, 'デンドロビウム・キンギアナム系',
+                10, null, 'デンドロビウム・キンギアナム系',
                 ['https://www.joga.or.jp/デンドロビューム-キンギアナムタイプ', 'https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003080.html'],
                 '霜の心配がない時期は風通しのよい戸外、霜の前に室内へ。東海市は低温性の冬の最低温度を8℃以上とする。JOGAは交配種に約10℃必要なものもあるとし、個体差に注意する。',
             ],
