@@ -10,6 +10,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -26,7 +27,7 @@ final class MoistureCheckTest extends TestCase
         $this->travelTo(Carbon::parse('2026-11-28T14:59:59Z'));
         $data = ['client_uuid' => (string) Str::uuid(), 'observed_at' => '2030-01-01T00:00:00Z'];
         $created = $this->postJson($url, $data)->assertCreated()
-            ->assertJsonPath('plant_id', $plant->id)
+            ->assertJsonPath('plant_id', $plant->getKey())
             ->assertJsonPath('observed_at', '2026-11-28 23:59:59')
             ->assertJsonPath('pot_dryness', 'まだ湿っていた');
 
@@ -60,7 +61,7 @@ final class MoistureCheckTest extends TestCase
     {
         $plant = $this->plant();
         $attributes = [
-            'plant_id' => $plant->id,
+            'plant_id' => $plant->getKey(),
             'client_uuid' => (string) Str::uuid(),
             'observed_at' => '2026-11-28 15:00:00',
         ];
@@ -73,17 +74,17 @@ final class MoistureCheckTest extends TestCase
     {
         Http::fake();
         $plant = $this->plant();
-        $url = "/api/orchid/plants/{$plant->id}/watering-proposal";
+        $url = "/api/orchid/plants/{$plant->getKey()}/watering-proposal";
         $this->travelTo(Carbon::parse('2026-11-28T15:00:00Z'));
         Observation::query()->create([
-            'plant_id' => $plant->id, 'observed_at' => '2026-11-28 23:59:59', 'new_growth' => '生育中',
+            'plant_id' => $plant->getKey(), 'observed_at' => '2026-11-28 23:59:59', 'new_growth' => '生育中',
         ]);
         $this->postJson($this->url($plant), ['client_uuid' => (string) Str::uuid()])->assertCreated();
         self::assertContains('growth_stage', $this->getJson($url)->assertOk()->json('unconfirmed'));
 
         $this->travelTo(Carbon::parse('2026-11-28T15:00:02Z'));
         Observation::query()->create([
-            'plant_id' => $plant->id, 'observed_at' => '2026-11-29 00:00:01', 'new_growth' => '生育中',
+            'plant_id' => $plant->getKey(), 'observed_at' => '2026-11-29 00:00:01', 'new_growth' => '生育中',
         ]);
         $this->postJson($this->url($plant), ['client_uuid' => (string) Str::uuid()])->assertCreated();
         $proposal = $this->getJson($url)->assertOk()->assertJsonPath('action', '見送り')
@@ -92,9 +93,93 @@ final class MoistureCheckTest extends TestCase
 
         $this->travelTo(Carbon::parse('2026-11-28T15:00:03Z'));
         Observation::query()->create([
-            'plant_id' => $plant->id, 'observed_at' => '2026-11-29 00:00:03', 'flowering' => '開花',
+            'plant_id' => $plant->getKey(), 'observed_at' => '2026-11-29 00:00:03', 'flowering' => '開花',
         ]);
         self::assertContains('growth_stage', $this->getJson($url)->assertOk()->json('unconfirmed'));
+    }
+
+    public function test_manual_wet_observation_does_not_inherit_growth(): void
+    {
+        Http::fake();
+        $plant = $this->plant();
+        $this->travelTo(Carbon::parse('2026-11-28T01:00:00Z'));
+        $this->observeGrowth($plant, '2026-11-28 09:58:00', '生育中');
+        Observation::query()->create([
+            'plant_id' => $plant->getKey(),
+            'observed_at' => '2026-11-28 09:59:00',
+            'pot_dryness' => 'まだ湿っていた',
+        ]);
+
+        $response = $this->getJson("/api/orchid/plants/{$plant->getKey()}/watering-proposal")->assertOk();
+        self::assertContains('growth_stage', $response->json('unconfirmed'));
+    }
+
+    public function test_moisture_check_does_not_inherit_growth_from_another_plant(): void
+    {
+        Http::fake();
+        $plant = $this->plant();
+        $other = Plant::query()->create($plant->only(['user_id', 'zone_id', 'name', 'category']));
+        $this->travelTo(Carbon::parse('2026-11-28T01:00:00Z'));
+        $this->observeGrowth($other, '2026-11-28 09:59:00', '生育中');
+        $this->postJson($this->url($plant), ['client_uuid' => (string) Str::uuid()])->assertCreated();
+
+        $response = $this->getJson("/api/orchid/plants/{$plant->getKey()}/watering-proposal")->assertOk();
+        self::assertContains('growth_stage', $response->json('unconfirmed'));
+    }
+
+    public function test_moisture_check_uses_the_most_recent_nonempty_growth(): void
+    {
+        Http::fake();
+        $plant = $this->plant();
+        $this->travelTo(Carbon::parse('2026-11-28T01:00:00Z'));
+        $this->observeGrowth($plant, '2026-11-28 09:57:00', '不明');
+        $this->observeGrowth($plant, '2026-11-28 09:58:00', '生育中');
+        $this->observeGrowth($plant, '2026-11-28 09:59:00', ' ');
+        $this->postJson($this->url($plant), ['client_uuid' => (string) Str::uuid()])->assertCreated();
+
+        $response = $this->getJson("/api/orchid/plants/{$plant->getKey()}/watering-proposal")->assertOk();
+        self::assertNotContains('growth_stage', $response->json('unconfirmed'));
+    }
+
+    public function test_uuid_collision_with_a_flowering_observation_returns_conflict(): void
+    {
+        $plant = $this->plant();
+        $uuid = (string) Str::uuid();
+        Observation::query()->create([
+            'plant_id' => $plant->getKey(),
+            'client_uuid' => $uuid,
+            'observed_at' => '2026-11-28 09:59:00',
+            'pot_dryness' => 'まだ湿っていた',
+            'flowering' => '開花',
+        ]);
+
+        $this->postJson($this->url($plant), ['client_uuid' => $uuid])->assertConflict();
+        $this->assertDatabaseCount('observations', 1);
+    }
+
+    public function test_moisture_check_locks_the_plant_before_inserting(): void
+    {
+        $plant = $this->plant();
+        DB::enableQueryLog();
+        try {
+            $this->postJson($this->url($plant), ['client_uuid' => (string) Str::uuid()])->assertCreated();
+            $queries = array_column(DB::getQueryLog(), 'query');
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+
+        $sql = implode("\n", $queries);
+        self::assertMatchesRegularExpression('/select [^\n]+ from `plants` [^\n]+ for update\n[\s\S]*?insert into `observations`/', $sql);
+    }
+
+    private function observeGrowth(Plant $plant, string $observedAt, string $growth): void
+    {
+        Observation::query()->create([
+            'plant_id' => $plant->getKey(),
+            'observed_at' => $observedAt,
+            'new_growth' => $growth,
+        ]);
     }
 
     private function plant(): Plant
@@ -102,18 +187,18 @@ final class MoistureCheckTest extends TestCase
         $owner = UserFactory::new()->create();
         $this->actingAs($owner);
 
-        $site = Site::query()->create(['user_id' => $owner->id, 'name' => '拠点']);
-        $zone = Zone::query()->create(['user_id' => $owner->id, 'site_id' => $site->id, 'name' => '窓辺',
+        $site = Site::query()->create(['user_id' => $owner->getKey(), 'name' => '拠点']);
+        $zone = Zone::query()->create(['user_id' => $owner->getKey(), 'site_id' => $site->getKey(), 'name' => '窓辺',
             'cultivation_type' => Zone::ORCHID_CULTIVATION_TYPE,
         ]);
 
         return Plant::query()->create([
-            'user_id' => $owner->id, 'zone_id' => $zone->id, 'name' => '蘭', 'category' => 'phalaenopsis',
+            'user_id' => $owner->getKey(), 'zone_id' => $zone->getKey(), 'name' => '蘭', 'category' => 'phalaenopsis',
         ]);
     }
 
     private function url(Plant $plant): string
     {
-        return "/api/orchid/plants/{$plant->id}/moisture-checks";
+        return "/api/orchid/plants/{$plant->getKey()}/moisture-checks";
     }
 }

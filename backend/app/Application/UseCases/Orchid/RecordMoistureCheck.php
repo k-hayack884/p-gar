@@ -19,14 +19,14 @@ final class RecordMoistureCheck
     {
         $uuid = strtolower($uuid);
 
-        return DB::transaction(function () use ($owner, $plantId, $uuid): array {
-            $plant = Plant::orchidQuery()->where('user_id', $owner->value)
-                ->lockForUpdate()->find($plantId);
-            if ($plant === null) {
-                throw new NotFoundInScopeException;
-            }
+        try {
+            return DB::transaction(function () use ($owner, $plantId, $uuid): array {
+                $plant = Plant::orchidQuery()->where('user_id', $owner->value)
+                    ->lockForUpdate()->find($plantId);
+                if ($plant === null) {
+                    throw new NotFoundInScopeException;
+                }
 
-            try {
                 $record = Observation::query()->create([
                     'plant_id' => $plantId,
                     'client_uuid' => $uuid,
@@ -35,20 +35,22 @@ final class RecordMoistureCheck
                 ]);
 
                 return ['record' => $record, 'created' => true];
-            } catch (UniqueConstraintViolationException $exception) {
-                $existing = Observation::query()->where('client_uuid', $uuid)->lockForUpdate()->first();
-                if ($existing === null) {
-                    throw $exception;
-                }
-
-                $matches = (int) $existing->getAttribute('plant_id') === $plantId
-                    && $existing->getAttribute('pot_dryness') === self::WET
-                    && $existing->getAttribute('new_growth') === null
-                    && $existing->getAttribute('flowering') === null
-                    && $existing->getAttribute('medium_degradation') === null;
-
-                return ['record' => $matches ? $existing : null, 'created' => false];
+            }, attempts: 3);
+        } catch (UniqueConstraintViolationException $exception) {
+            // The failed insert has rolled back. Avoid upgrading duplicate-key locks
+            // to an exclusive lock while other requests are checking the same UUID.
+            $existing = Observation::query()->useWritePdo()->where('client_uuid', $uuid)->first();
+            if ($existing === null) {
+                throw $exception;
             }
-        }, attempts: 3);
+
+            $matches = (int) $existing->getAttribute('plant_id') === $plantId
+                && $existing->getAttribute('pot_dryness') === self::WET
+                && $existing->getAttribute('new_growth') === null
+                && $existing->getAttribute('flowering') === null
+                && $existing->getAttribute('medium_degradation') === null;
+
+            return ['record' => $matches ? $existing : null, 'created' => false];
+        }
     }
 }
