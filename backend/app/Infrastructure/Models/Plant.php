@@ -6,7 +6,9 @@ use App\Domain\ValueObjects\OrchidPlant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 
+/** @property Carbon $created_at */
 class Plant extends Model
 {
     use SoftDeletes;

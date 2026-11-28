@@ -3,11 +3,9 @@
 namespace App\Http\Controllers\Orchid;
 
 use App\Application\UseCases\Orchid\RepottingProposal;
-use App\Domain\ValueObjects\ImageableType;
 use App\Domain\ValueObjects\UserId;
 use App\Http\Controllers\Controller;
 use App\Infrastructure\Models\Plant;
-use App\Infrastructure\Models\WorkLog;
 use App\Infrastructure\Repositories\OrchidRepottingLogs;
 use App\Support\JapanTime;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -43,12 +41,7 @@ final class RepottingController extends Controller
             ->setTimezone(JapanTime::TIMEZONE)->toDateTimeString();
 
         try {
-            $record = WorkLog::query()->create([
-                'user_id' => $user->value,
-                'loggable_type' => ImageableType::Plant->value,
-                'loggable_id' => $plantId,
-                'work_type' => 'repotting',
-            ] + $attributes);
+            $record = $logs->record($user, $plantId, $attributes);
         } catch (UniqueConstraintViolationException $exception) {
             $uuid = $attributes['client_uuid'] ?? null;
             if ($uuid === null) {

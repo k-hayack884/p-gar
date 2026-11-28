@@ -7,6 +7,7 @@ use App\Domain\ValueObjects\OrchidName;
 use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Models\Plant;
 use App\Infrastructure\Repositories\Concerns\ScopesByOwnUser;
+use App\Support\JapanTime;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -14,6 +15,8 @@ final class PlantEloquentRepository implements PlantRepositoryInterface
 {
     /** @use ScopesByOwnUser<Plant> */
     use ScopesByOwnUser;
+
+    public function __construct(private OrchidConditionEpochs $epochs) {}
 
     public function existsInScope(UserId $userId, int $plantId): bool
     {
@@ -27,6 +30,11 @@ final class PlantEloquentRepository implements PlantRepositoryInterface
         return DB::transaction(function () use ($userId, $attributes): array {
             $plant = Plant::query()->create(['user_id' => $userId->value] + $attributes);
             $this->refreshSearchNames($plant);
+            $this->epochs->record(
+                $plant->refresh(),
+                $plant->created_at->copy()->setTimezone(JapanTime::TIMEZONE)->toDateTimeString(),
+                registration: true,
+            );
 
             return $plant->refresh()->toArray();
         });

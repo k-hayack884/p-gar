@@ -39,6 +39,18 @@ final readonly class WateringProposal
         $todayObservation = $observation !== null && str_starts_with((string) $observation->getAttribute('observed_at'), $date);
         $dryness = $todayObservation ? $this->normalizeObservationTerm($observation->getAttribute('pot_dryness')) : '';
         $growth = $todayObservation ? $this->normalizeObservationTerm($observation->getAttribute('new_growth')) : '';
+        if ($todayObservation && $growth === '' && $dryness === RecordMoistureCheck::WET
+            && $observation->getAttribute('client_uuid') !== null) {
+            $earlier = Observation::query()->toBase()->where('plant_id', $plantId)->whereNull('client_uuid')
+                ->whereBetween('observed_at', [$date.' 00:00:00', $observation->getAttribute('observed_at')])
+                ->whereNotNull('new_growth')->latest('observed_at')->latest('id')->select('new_growth')->cursor();
+            foreach ($earlier as $entry) {
+                $growth = $this->normalizeObservationTerm($entry->new_growth);
+                if ($growth !== '') {
+                    break;
+                }
+            }
+        }
         $growing = in_array($growth, ['生育中', '生育期', '新根が伸びている'], true);
         $resting = in_array($growth, ['休眠中', '休眠期', '落葉して休眠中'], true);
         $wet = in_array($dryness, ['湿っている', 'まだ湿っていた', 'まだ湿っている', '鉢の中心が湿っている'], true);

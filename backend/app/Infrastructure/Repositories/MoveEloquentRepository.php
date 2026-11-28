@@ -18,6 +18,8 @@ final class MoveEloquentRepository
     /** @use ScopesByOwnUser<Plant> */
     use ScopesByOwnUser;
 
+    public function __construct(private OrchidConditionEpochs $epochs) {}
+
     public function create(UserId $userId, int $plantId, array $attributes): array
     {
         return DB::transaction(function () use ($userId, $plantId, $attributes): array {
@@ -52,14 +54,14 @@ final class MoveEloquentRepository
             // Move and observation times are entered as local Japanese times.
             $movedAt = Carbon::parse($latestMove->getAttribute('moved_at'), JapanTime::TIMEZONE);
             $registeredAt = $plant->created_at->copy()->setTimezone(JapanTime::TIMEZONE);
-            if ($movedAt->lt($registeredAt)) {
-                return $record->toArray();
+            if (! $movedAt->lt($registeredAt)) {
+                $plant->zone_id = $latestMove->zone_id;
+                if (! $plant->save()) {
+                    throw new \RuntimeException('The current plant location could not be saved.');
+                }
             }
 
-            $plant->zone_id = $latestMove->zone_id;
-            if (! $plant->save()) {
-                throw new \RuntimeException('The current plant location could not be saved.');
-            }
+            $this->epochs->record($plant, $attributes['moved_at'], destination: $zone);
 
             return $record->toArray();
         });

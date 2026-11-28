@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Orchid\FertilizingController;
+use App\Http\Controllers\Orchid\MoistureCheckController;
 use App\Http\Controllers\Orchid\MoveController;
 use App\Http\Controllers\Orchid\MovementController;
 use App\Http\Controllers\Orchid\ObservationController;
@@ -28,6 +29,7 @@ Route::prefix('orchid')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/plants', [PlantController::class, 'search']);
     Route::patch('/plants/{plantId}/identity', [PlantController::class, 'identify'])->whereNumber('plantId');
     Route::post('/plants/{plantId}/moves', [MoveController::class, 'store'])->whereNumber('plantId');
+    Route::post('/plants/{plantId}/moisture-checks', [MoistureCheckController::class, 'store'])->whereNumber('plantId');
     Route::post('/plants/{plantId}/observations', [ObservationController::class, 'store'])->whereNumber('plantId');
     Route::post('/plants/{plantId}/photos', [PhotoController::class, 'store'])->whereNumber('plantId');
     Route::get('/plants/{plantId}/repotting-proposal', [RepottingController::class, 'show'])->whereNumber('plantId');
