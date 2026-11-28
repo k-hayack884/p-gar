@@ -1,0 +1,47 @@
+{
+    "phalaenopsis": {
+        "document": "洋ランの既定の水やり間隔（暫定）",
+        "section": "海老名洋蘭園「胡蝶蘭の育て方」水やり",
+        "sources": ["https://www.ebinayouran.com/howto.html"],
+        "provisional": true,
+        "interval_days": 8.5,
+        "quote": ["暖かい季節は1週間～10日に1回くらい"],
+        "checked_on": "2026-11-28",
+        "confidence": "中",
+        "derivation": "導出値。7〜10日の中点 (7+10)/2。"
+    },
+    "cattleya": {
+        "document": "洋ランの既定の水やり間隔（暫定）",
+        "section": "山野井洋蘭「栽培の手引き」Q4",
+        "sources": ["https://www.ran-yamanoi.com/communication/post-959/"],
+        "provisional": true,
+        "interval_days": 7,
+        "quote": ["週に1回程度", "5日に1回くらい"],
+        "checked_on": "2026-11-28",
+        "confidence": "中",
+        "derivation": "通年の週1回を7日とした。夏場の5日は採用しない。"
+    },
+    "mini_phalaenopsis": {
+        "document": "洋ランの既定の水やり間隔（暫定）",
+        "section": "幸福の胡蝶蘭屋さん「ミディ・ミニ胡蝶蘭の育て方」水やり",
+        "sources": ["https://www.kochoran.ne.jp/midi/"],
+        "provisional": true,
+        "interval_days": 7,
+        "quote": ["4月〜9月は1週間に1回"],
+        "checked_on": "2026-11-28",
+        "confidence": "低",
+        "derivation": "4〜9月の週1回を7日とした。販売サイトの記載で、他の販売サイトの夏5〜7日と重なる。"
+    },
+    "cymbidium": {
+        "document": "洋ランの既定の水やり間隔（暫定）",
+        "section": "東海市「シンビジウムの年間管理表」水やり、うき洋蘭園「家での管理方法(水やり)」春",
+        "sources": ["https://www.city.tokai.aichi.jp/business/1003004/1003061/1003075/1003078.html", "https://uki-youranen.com/howto/"],
+        "provisional": true,
+        "interval_days": 2.5,
+        "quote": ["2～3日に1回(乾いたら与える)", "２～３日に1回程度"],
+        "checked_on": "2026-11-28",
+        "confidence": "中",
+        "derivation": "導出値。2つの出典が春の2〜3日で一致し、中点 (2+3)/2 を採用。",
+        "notes": "秋田県農業公社の「春や秋は毎朝1回」は外れ値として扱う。"
+    }
+}

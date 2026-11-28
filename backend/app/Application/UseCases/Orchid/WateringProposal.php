@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\File;
 
 final readonly class WateringProposal
 {
-    public function __construct(private SiteWeather $weather) {}
+    public function __construct(private SiteWeather $weather, private WateringIntervalAdjustment $intervalAdjustment) {}
 
     public function today(UserId $user, int $plantId): array
     {
@@ -37,15 +37,15 @@ final readonly class WateringProposal
         $photo = $this->photoEvidence($user, $plantId, $now);
 
         $todayObservation = $observation !== null && str_starts_with((string) $observation->getAttribute('observed_at'), $date);
-        $dryness = $todayObservation ? $this->normalizeObservationTerm($observation->getAttribute('pot_dryness')) : '';
-        $growth = $todayObservation ? $this->normalizeObservationTerm($observation->getAttribute('new_growth')) : '';
+        $dryness = $todayObservation ? WateringIntervalAdjustment::normalizeTerm($observation->getAttribute('pot_dryness')) : '';
+        $growth = $todayObservation ? WateringIntervalAdjustment::normalizeTerm($observation->getAttribute('new_growth')) : '';
         if ($todayObservation && $growth === '' && $dryness === RecordMoistureCheck::WET
             && $observation->getAttribute('client_uuid') !== null) {
             $earlier = Observation::query()->toBase()->where('plant_id', $plantId)->whereNull('client_uuid')
                 ->whereBetween('observed_at', [$date.' 00:00:00', $observation->getAttribute('observed_at')])
                 ->whereNotNull('new_growth')->latest('observed_at')->latest('id')->select('new_growth')->cursor();
             foreach ($earlier as $entry) {
-                $growth = $this->normalizeObservationTerm($entry->new_growth);
+                $growth = WateringIntervalAdjustment::normalizeTerm($entry->new_growth);
                 if ($growth !== '') {
                     break;
                 }
@@ -54,7 +54,7 @@ final readonly class WateringProposal
         $growing = in_array($growth, ['生育中', '生育期', '新根が伸びている'], true);
         $resting = in_array($growth, ['休眠中', '休眠期', '落葉して休眠中'], true);
         $wet = in_array($dryness, ['湿っている', 'まだ湿っていた', 'まだ湿っている', '鉢の中心が湿っている'], true);
-        $dry = in_array($dryness, ['乾いた', '乾いている', '鉢の中心が乾いた', '鉢の中心が乾いている'], true);
+        $dry = in_array($dryness, WateringIntervalAdjustment::DRY_TERMS, true);
         $recentWateringAfterObservation = $todayObservation && $lastWatering !== null
             && $lastWatering >= $observation->getAttribute('observed_at');
 
@@ -114,6 +114,12 @@ final readonly class WateringProposal
             ],
         ];
 
+        $adjustment = $this->intervalAdjustment->calculate($user->value, $plantId, $category, $lastWatering, $now);
+        if ($adjustment !== null) {
+            $payload['next_check_on'] = $adjustment['next_check_on'];
+            $payload['evidence']['interval_adjustment'] = $adjustment['evidence'];
+        }
+
         $json = json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         DB::table('orchid_watering_proposals')->upsert([[
             'plant_id' => $plantId, 'user_id' => $user->value, 'fingerprint' => hash('sha256', $json),
@@ -121,11 +127,6 @@ final readonly class WateringProposal
         ]], ['plant_id', 'user_id', 'fingerprint'], ['fingerprint']);
 
         return $payload;
-    }
-
-    private function normalizeObservationTerm(?string $value): string
-    {
-        return preg_replace('/\A[\s\x00\x{3000}]+|[\s\x00\x{3000}]+\z/u', '', $value ?? '') ?? '';
     }
 
     private function weatherEvidence(UserId $user, ?Zone $zone, CarbonInterface $now): array
