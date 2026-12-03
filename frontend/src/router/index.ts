@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
 import LoginView from '@/views/LoginView.vue'
+import OrchidView from '@/views/OrchidView.vue'
 import { useAuthStore } from '@/stores/auth'
 
 export function createAppRouter(history: RouterHistory = createWebHistory()) {
@@ -9,6 +10,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     routes: [
       { path: '/', name: 'home', component: HomeView, meta: { requiresAuth: true } },
       { path: '/dashboard', redirect: '/' },
+      { path: '/orchids', name: 'orchids', component: OrchidView, meta: { requiresAuth: true } },
       { path: '/login', name: 'login', component: LoginView, meta: { requiresGuest: true } },
     ],
   })
