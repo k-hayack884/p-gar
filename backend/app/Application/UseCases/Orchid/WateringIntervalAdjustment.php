@@ -17,7 +17,7 @@ final class WateringIntervalAdjustment
     public const DRY_TERMS = ['乾いた', '乾いている', '鉢の中心が乾いた', '鉢の中心が乾いている'];
 
     /** @return array{next_check_on: string, evidence: array<string, mixed>}|null */
-    public function calculate(int $userId, int $plantId, ?string $category, ?string $lastWatering, CarbonInterface $now): ?array
+    public function calculate(int $userId, int $plantId, ?string $category, ?string $lastWatering, CarbonInterface $now, ?CareProposalInputs $inputs = null): ?array
     {
         if ($category === null || $lastWatering === null) {
             return null;
@@ -29,7 +29,7 @@ final class WateringIntervalAdjustment
             return null;
         }
 
-        $epochs = DB::table('orchid_condition_epochs')->where('plant_id', $plantId)
+        $epochs = $inputs !== null ? $inputs->epochs($plantId) : DB::table('orchid_condition_epochs')->where('plant_id', $plantId)
             ->where('started_at', '<=', $now)->orderByDesc('started_at')->get();
         $epochAt = static function (string $time) use ($epochs): ?object {
             $epoch = $epochs->first(static fn (object $row): bool => $row->started_at <= $time);
@@ -39,15 +39,19 @@ final class WateringIntervalAdjustment
 
         $epoch = $epochAt($lastWatering);
         if ($epoch === null || $epoch->version !== $epochs->first()?->version || $epoch->zone_id === null
-            || Zone::query()->where('user_id', $userId)->find($epoch->zone_id)?->getAttribute('exposure') !== 'indoor') {
+            || ($inputs !== null ? $inputs->zone($epoch->zone_id) : Zone::query()->where('user_id', $userId)->find($epoch->zone_id))?->getAttribute('exposure') !== 'indoor') {
             return null;
         }
 
-        $waterings = WorkLog::query()->where('user_id', $userId)
+        $waterings = $inputs !== null ? $inputs->logs($plantId, 'watering')
+            ->pluck('worked_at')->filter(static fn (string $time): bool => $time >= $epoch->started_at)
+            ->unique()->sort()->values()->all() : WorkLog::query()->where('user_id', $userId)
             ->where('loggable_type', ImageableType::Plant->value)->where('loggable_id', $plantId)
             ->where('work_type', 'watering')->whereBetween('worked_at', [$epoch->started_at, $now])
             ->groupBy('worked_at')->orderBy('worked_at')->pluck('worked_at')->all();
-        $observations = Observation::query()->toBase()->where('plant_id', $plantId)
+        $observations = $inputs !== null ? $inputs->observations($plantId)
+            ->filter(static fn (Observation $row): bool => $row->getAttribute('observed_at') >= $epoch->started_at && $row->getAttribute('pot_dryness') !== null)
+            ->sortBy('observed_at') : Observation::query()->toBase()->where('plant_id', $plantId)
             ->whereBetween('observed_at', [$epoch->started_at, $now])->whereNotNull('pot_dryness')
             ->orderBy('observed_at')->get(['observed_at', 'pot_dryness']);
         $dryTimes = [];

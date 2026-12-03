@@ -8,6 +8,7 @@ use App\Infrastructure\Models\Observation;
 use App\Infrastructure\Models\Plant;
 use App\Infrastructure\Repositories\OrchidRepottingLogs;
 use App\Support\JapanTime;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -20,15 +21,31 @@ final readonly class RepottingProposal
     {
         $plant = Plant::orchidQuery()->where('user_id', $user->value)->findOrFail($plantId);
         $now = now(JapanTime::TIMEZONE);
+        $payload = $this->calculate($user, $plant, $now);
+
+        $json = json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        DB::table('orchid_repotting_proposals')->upsert([[
+            'plant_id' => $plantId, 'user_id' => $user->value, 'fingerprint' => hash('sha256', $json),
+            'payload' => $json, 'calculated_at' => $now,
+        ]], ['plant_id', 'user_id', 'fingerprint'], ['fingerprint']);
+
+        return $payload;
+    }
+
+    public function calculate(UserId $user, Plant $plant, CarbonInterface $now, ?CareProposalInputs $inputs = null): array
+    {
+        $plantId = (int) $plant->getKey();
         $category = $plant->getAttribute('category');
         $category = $category === OrchidPlant::UNIDENTIFIED ? 'other_orchid' : $category;
         $guidelines = json_decode(File::get(resource_path('data/orchid-repotting-guidelines.json')), true, flags: JSON_THROW_ON_ERROR);
         $guideline = $guidelines[$category] ?? null;
 
-        $previous = $this->logs->forPlant($user, $plantId)->where('worked_at', '<=', $now)
-            ->latest('worked_at')->latest('id')->first();
-        $observations = Observation::query()->where('plant_id', $plantId)->where('observed_at', '<=', $now)
-            ->latest('observed_at')->latest('id')->cursor();
+        $previous = $inputs !== null ? $inputs->logs($plantId, 'repotting')->first()
+            : $this->logs->forPlant($user, $plantId)->where('worked_at', '<=', $now)
+                ->latest('worked_at')->latest('id')->first();
+        $observations = $inputs !== null ? $inputs->observations($plantId)
+            : Observation::query()->where('plant_id', $plantId)->where('observed_at', '<=', $now)
+                ->latest('observed_at')->latest('id')->cursor();
         $fields = ['flowering', 'medium_degradation', 'new_growth'];
         $terms = [];
         $fieldEvidence = [];
@@ -132,12 +149,6 @@ final readonly class RepottingProposal
                 'season' => ['date_jst' => $now->toDateString(), 'month_jst' => $now->month],
             ],
         ];
-
-        $json = json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-        DB::table('orchid_repotting_proposals')->upsert([[
-            'plant_id' => $plantId, 'user_id' => $user->value, 'fingerprint' => hash('sha256', $json),
-            'payload' => $json, 'calculated_at' => $now,
-        ]], ['plant_id', 'user_id', 'fingerprint'], ['fingerprint']);
 
         return $payload;
     }

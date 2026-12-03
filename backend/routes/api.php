@@ -22,6 +22,7 @@ Route::get('/auth/me', [AuthController::class, 'me'])
     ->middleware('auth:sanctum');
 
 Route::prefix('orchid')->middleware('auth:sanctum')->group(function (): void {
+    Route::get('/care-proposals', 'App\\Http\\Controllers\\Orchid\\CareProposalController');
     Route::patch('/sites/{siteId}/coordinates', [SiteWeatherController::class, 'updateCoordinates'])->whereNumber('siteId');
     Route::get('/sites/{siteId}/weather', [SiteWeatherController::class, 'show'])->whereNumber('siteId');
     Route::post('/zones', [ZoneController::class, 'store']);

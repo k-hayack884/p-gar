@@ -56,6 +56,12 @@ final class SiteWeather
     {
         $site = $this->scopeByOwnUser(Site::query(), $user)->findOrFail($siteId);
         $forecast = DB::table('site_weather_forecasts')->where('site_id', $site->getKey())->first();
+
+        return self::decodeForecast($forecast);
+    }
+
+    public static function decodeForecast(?object $forecast): array
+    {
         $success = $forecast->last_success_at ?? null;
         $failure = $forecast->last_failure_at ?? null;
 

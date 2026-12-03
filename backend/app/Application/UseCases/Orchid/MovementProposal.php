@@ -22,8 +22,20 @@ final readonly class MovementProposal
     {
         $plant = Plant::orchidQuery()->where('user_id', $user->value)->findOrFail($plantId);
         $now = now(JapanTime::TIMEZONE);
+        $payload = $this->calculate($user, $plant, $now);
+
+        $json = json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        $key = ['plant_id' => $plantId, 'user_id' => $user->value, 'fingerprint' => hash('sha256', $json)];
+        $proposals = DB::table('orchid_movement_proposals');
+        $proposals->upsert([$key + ['payload' => $json, 'calculated_at' => $now]], array_keys($key), ['fingerprint']);
+
+        return $payload + ['calculated_at' => $proposals->where($key)->value('calculated_at')];
+    }
+
+    public function calculate(UserId $user, Plant $plant, CarbonInterface $now, ?CareProposalInputs $inputs = null): array
+    {
         $zones = Zone::query()->where('user_id', $user->value);
-        $zone = (clone $zones)->find($plant->getAttribute('zone_id'));
+        $zone = $inputs !== null ? $inputs->zone($plant->getAttribute('zone_id')) : (clone $zones)->find($plant->getAttribute('zone_id'));
         $exposure = $zone?->getAttribute('exposure');
         $outdoor = in_array($exposure, self::OUTDOOR, true);
         $indoor = $exposure === 'indoor';
@@ -34,7 +46,7 @@ final readonly class MovementProposal
         $guideline = $guidelines[$category] ?? null;
         $minimum = $guideline['minimum_c'] ?? null;
         $outdoorMinimum = $guideline['outdoor_minimum_c'] ?? null;
-        $forecast = $this->forecast($user, $outdoor || ($indoor && $outdoorMinimum !== null) ? $zone : null, $now);
+        $forecast = $this->forecast($user, $outdoor || ($indoor && $outdoorMinimum !== null) ? $zone : null, $now, $inputs);
         $daily = $forecast['daily_minimum_c'] ?? [];
         $fetchFailed = ($forecast['last_fetch_succeeded'] ?? null) === false;
         $coldDay = null;
@@ -100,7 +112,7 @@ final readonly class MovementProposal
         };
         $destinations = [];
         if ($destinationExposures !== []) {
-            $destinations = $zones->where('site_id', $zone->getAttribute('site_id'))
+            $destinations = $inputs !== null ? $inputs->destinations((int) $zone->getAttribute('site_id'), $destinationExposures) : $zones->where('site_id', $zone->getAttribute('site_id'))
                 ->where('cultivation_type', Zone::ORCHID_CULTIVATION_TYPE)
                 ->whereIn('exposure', $destinationExposures)->orderBy('id')
                 ->get(['id', 'site_id', 'name', 'exposure'])->toArray();
@@ -124,22 +136,17 @@ final readonly class MovementProposal
             ],
         ];
 
-        $json = json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-        $key = ['plant_id' => $plantId, 'user_id' => $user->value, 'fingerprint' => hash('sha256', $json)];
-        $proposals = DB::table('orchid_movement_proposals');
-        $proposals->upsert([$key + ['payload' => $json, 'calculated_at' => $now]], array_keys($key), ['fingerprint']);
-
-        return $payload + ['calculated_at' => $proposals->where($key)->value('calculated_at')];
+        return $payload;
     }
 
-    private function forecast(UserId $user, ?Zone $zone, CarbonInterface $now): ?array
+    private function forecast(UserId $user, ?Zone $zone, CarbonInterface $now, ?CareProposalInputs $inputs): ?array
     {
-        $site = $zone === null ? null : Site::query()->where('user_id', $user->value)->find($zone->getAttribute('site_id'));
+        $site = $zone === null ? null : ($inputs !== null ? $inputs->site($zone->getAttribute('site_id')) : Site::query()->where('user_id', $user->value)->find($zone->getAttribute('site_id')));
         if ($site === null) {
             return null;
         }
 
-        $forecast = $this->weather->latest($user, (int) $site->getKey());
+        $forecast = $inputs !== null ? $inputs->forecast((int) $site->getKey()) : $this->weather->latest($user, (int) $site->getKey());
         $start = $now->copy()->startOfHour()->format('Y-m-d\TH:i');
         $daily = [];
         if ($forecast['last_success_at'] !== null) {
