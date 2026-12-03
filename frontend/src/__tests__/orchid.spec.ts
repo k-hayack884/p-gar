@@ -14,7 +14,8 @@ import { useAuthStore } from '@/stores/auth'
 import type { OrchidItem, Proposal } from '@/types/orchid'
 
 const proposal: Proposal = { action: '確認する', due_on: null, reasons: [{ type: 'test', text: '理由' }], uncertainty: '系統の基準は不明', unconfirmed: ['category'], urgency: null, evidence: {} }
-const item = (id: number, name: string): OrchidItem => ({ plant: { id, name, category: null }, zone: null, urgency: 'medium', proposals: { watering: { ...proposal, next_check_on: null }, fertilizing: proposal, repotting: proposal, movement: { ...proposal, calculated_at: null, destination_candidates: [] } } })
+const newProposal = (): Proposal => ({ ...proposal, reasons: proposal.reasons.map(reason => ({ ...reason })), unconfirmed: [...proposal.unconfirmed], evidence: { ...proposal.evidence } })
+const item = (id: number, name: string): OrchidItem => ({ plant: { id, name, category: null }, zone: null, urgency: 'medium', proposals: { watering: { ...newProposal(), next_check_on: null }, fertilizing: newProposal(), repotting: newProposal(), movement: { ...newProposal(), calculated_at: null, destination_candidates: [] } } })
 
 describe('洋蘭一覧', () => {
   it('API の同順位を含む順を維持し不確かさと未確認を表示する', () => {
@@ -42,6 +43,18 @@ describe('洋蘭一覧', () => {
     const wrapper = mount(OrchidRow, { props: { item: data } })
     expect(wrapper.findComponent(UrgencyBadge).text()).toContain('緊急度なし')
   })
+  it('株のバッジを提案より前に株の緊急度で表示する', () => {
+    const data = item(1, '蘭')
+    const wrapper = mount(OrchidRow, { props: { item: data } })
+    const article = wrapper.get('article').element
+    const sections = wrapper.findAll('section')
+    const badges = wrapper.findAllComponents(UrgencyBadge)
+    const plantBadges = badges.filter(badge => !sections.some(section => section.element.contains(badge.element)))
+    expect(plantBadges).toHaveLength(1)
+    expect(plantBadges[0]!.text()).toContain('◆ 緊急度 中')
+    expect(article.compareDocumentPosition(plantBadges[0]!.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(plantBadges[0]!.element.compareDocumentPosition(sections[0]!.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
   it('系統と置き場が null のとき代替表示し操作ボタンを出さない', () => {
     const wrapper = mount(OrchidRow, { props: { item: item(1, '蘭') } })
     expect(wrapper.text()).toContain('系統: 不明')
@@ -55,6 +68,15 @@ describe('洋蘭一覧', () => {
       const keys = Object.keys(data.proposals)
       expect(wrapper.findAll('section')[keys.indexOf(key)]!.text()).toContain(expected)
     }
+  })
+  it('異なる提案の緊急度を各セクションに表示する', () => {
+    const data = item(1, '蘭')
+    data.proposals.watering.urgency = 'medium'
+    data.proposals.fertilizing.urgency = 'low'
+    data.proposals.repotting.urgency = null
+    data.proposals.movement.urgency = 'medium'
+    const sections = mount(OrchidRow, { props: { item: data } }).findAll('section')
+    expect(sections.map(section => section.getComponent(UrgencyBadge).text())).toEqual(['◆ 緊急度 中', '● 緊急度 低', '○ 緊急度なし', '◆ 緊急度 中'])
   })
   it('ホームの洋蘭リンクから一覧へ遷移する', async () => {
     setActivePinia(createPinia()); useAuthStore().isAuthenticated = true
