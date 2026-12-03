@@ -11,6 +11,7 @@ const labels = { watering: '水やり', fertilizing: '施肥', repotting: '植�
     <UrgencyBadge :urgency="item.urgency" />
     <section v-for="(proposal, key) in item.proposals" :key="key" class="mt-4 border-t border-slate-200 pt-3">
       <h3 class="font-bold">{{ labels[key] }}</h3>
+      <UrgencyBadge :urgency="proposal.urgency" />
       <p>{{ proposal.action }}</p>
       <p v-if="proposal.due_on">期限: {{ proposal.due_on }}</p>
       <p v-if="proposal.uncertainty">{{ proposal.uncertainty }}</p>
