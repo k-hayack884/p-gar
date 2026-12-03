@@ -130,20 +130,87 @@ final class CareProposalsParityTest extends TestCase
         $this->assertNull($item['urgency']);
     }
 
-    private function assertProposalParity(Plant $plant): void
+    public function test_movement_urgency_takes_precedence_over_fertilizing(): void
     {
-        $singles = [];
-        foreach (['watering', 'fertilizing', 'repotting', 'movement'] as $kind) {
-            $singles[$kind] = $this->getJson("/api/orchid/plants/{$plant->id}/{$kind}-proposal")->assertOk()->json();
+        $owner = UserFactory::new()->create();
+        $site = Site::query()->create(['user_id' => $owner->id, 'name' => '拠点']);
+        $plant = $this->plant($owner, $this->zone($owner, $site, 'outdoor_shade'), 'cattleya');
+        $this->log($plant, 'fertilizing', '2026-05-25', product: 'hyponex_orchid');
+        $this->forecast($site, 8);
+
+        $item = $this->actingAs($owner)->items()[0];
+        $this->assertNull($item['proposals']['watering']['urgency']);
+        $this->assertSame('medium', $item['proposals']['movement']['urgency']);
+        $this->assertSame('low', $item['proposals']['fertilizing']['urgency']);
+        $this->assertSame('medium', $item['urgency']);
+    }
+
+    public function test_list_scopes_photos_to_each_plant_and_ignores_future_inputs(): void
+    {
+        $owner = UserFactory::new()->create();
+        $site = Site::query()->create(['user_id' => $owner->id, 'name' => '拠点']);
+        $zone = $this->zone($owner, $site, 'indoor');
+        $first = $this->plant($owner, $zone, 'phalaenopsis');
+        $second = $this->plant($owner, $zone, 'phalaenopsis');
+        $this->log($first, 'watering', '2026-05-28');
+        $this->log($first, 'watering', '2026-06-02');
+        $this->observe($first, '2026-06-01 01:00:00', ['pot_dryness' => '湿っている']);
+        $this->addAnalyzedPhoto($first, '2026-06-01 01:00:00');
+        $this->addAnalyzedPhoto($second, '2026-05-31 20:00:00');
+        $this->actingAs($owner);
+
+        $this->assertProposalParity($first, $second);
+    }
+
+    public function test_watering_urgency_is_null_when_zone_is_unavailable(): void
+    {
+        $owner = UserFactory::new()->create();
+        $other = UserFactory::new()->create();
+        $site = Site::query()->create(['user_id' => $other->id, 'name' => '別の拠点']);
+        $plant = $this->plant($owner, $this->zone($other, $site, 'indoor'), 'phalaenopsis');
+        $this->log($plant, 'fertilizing', '2026-05-25', product: 'hyponex_orchid');
+        $this->observe($plant, '2026-06-01 00:10:00', ['pot_dryness' => '乾いている']);
+
+        $item = $this->actingAs($owner)->items()[0];
+        $this->assertNull($item['zone']);
+        $this->assertSame('今日水やり', $item['proposals']['watering']['action']);
+        $this->assertNull($item['proposals']['watering']['urgency']);
+        $this->assertNull($item['urgency']);
+    }
+
+    private function addAnalyzedPhoto(Plant $plant, string $time): void
+    {
+        $photo = Photo::query()->create([
+            'user_id' => $plant->user_id, 'imageable_id' => $plant->id, 'imageable_type' => 'plant',
+            'subject' => 'label', 'taken_at' => $time,
+            'path' => 'fixture.png', 'thumbnail_path' => 'fixture.png',
+        ]);
+        OrchidPhotoAnalysis::query()->create(['photo_id' => $photo->id, 'findings' => ['leaves' => 'fixture']]);
+    }
+
+    private function assertProposalParity(Plant ...$plants): void
+    {
+        $singlesByPlant = [];
+        foreach ($plants as $plant) {
+            foreach (['watering', 'fertilizing', 'repotting', 'movement'] as $kind) {
+                $singlesByPlant[$plant->id][$kind] = $this->getJson("/api/orchid/plants/{$plant->id}/{$kind}-proposal")->assertOk()->json();
+            }
         }
 
         $items = $this->items();
-        $this->assertSame([$plant->id], array_column(array_column($items, 'plant'), 'id'));
-        $singles['watering']['next_check_on'] ??= null;
-        foreach ($singles as $kind => $single) {
-            $listed = $items[0]['proposals'][$kind];
-            unset($listed['urgency']);
-            $this->assertSame($single, $listed, $kind);
+        $this->assertCount(count($plants), $items);
+        $listedIds = array_column(array_column($items, 'plant'), 'id');
+        $this->assertEqualsCanonicalizing(array_keys($singlesByPlant), $listedIds);
+
+        foreach ($items as $item) {
+            $plantId = $item['plant']['id'];
+            $singles = $singlesByPlant[$plantId];
+            $singles['watering']['next_check_on'] ??= null;
+            foreach ($singles as $kind => $single) {
+                $listed = $item['proposals'][$kind];
+                unset($listed['urgency']);
+                $this->assertSame($single, $listed, "Plant {$plantId}: {$kind}");
+            }
         }
     }
 
