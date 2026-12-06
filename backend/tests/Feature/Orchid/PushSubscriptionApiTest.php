@@ -3,6 +3,7 @@
 namespace Tests\Feature\Orchid;
 
 use Database\Factories\UserFactory;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -75,7 +76,58 @@ class PushSubscriptionApiTest extends TestCase
 
     public static function badEndpoints(): array
     {
-        return array_map(fn ($url) => [$url], ['http://push.example.com/x', 'https://localhost/x', 'https://127.0.0.1/x', 'https://10.2.3.4/x', 'https://169.254.169.254/x', 'https://[::1]/x', 'https://metadata.google.internal/x', 'https://push.example.com/'.str_repeat('x', 2049)]);
+        return array_map(fn ($url) => [$url], ['http://push.example.com/x', 'https://localhost/x', 'https://127.0.0.1/x', 'https://10.2.3.4/x', 'https://169.254.169.254/x', 'https://[::1]/x', 'https://metadata.google.internal/x', 'https://100.64.0.1/x', 'https://198.18.0.1/x', 'https://224.0.0.1/x', 'https://[64:ff9b::7f00:1]/x', 'https://[2002:7f00:1::]/x', 'https://localhost.localdomain/x', 'https://service.internal/x', 'https://instance-data.ec2.internal/x', 'https://device.home.arpa/x', 'https://user@push.example.com/x', 'https://push.example.com/x#fragment', 'https://push.example.com/'.str_repeat('x', 2049)]);
+    }
+
+    #[DataProvider('equivalentEndpoints')]
+    public function test_equivalent_endpoints_cannot_bypass_ownership(string $variant): void
+    {
+        $owner = UserFactory::new()->create();
+        $other = UserFactory::new()->create();
+        $this->actingAs($owner);
+        $id = $this->postJson(self::URL, self::DATA)->assertCreated()->json('id');
+        $this->postJson(self::URL, array_replace(self::DATA, ['endpoint' => $variant]))->assertOk()->assertJsonPath('id', $id);
+        $wrong = array_replace(self::DATA, ['endpoint' => $variant]);
+        $wrong['keys']['auth'] = 'wrong';
+        $this->actingAs($other)->postJson(self::URL, $wrong)->assertStatus(409);
+        $this->assertDatabaseCount('push_subscriptions', 1);
+        $this->assertDatabaseHas('push_subscriptions', ['id' => $id, 'user_id' => $owner->id, 'endpoint' => self::DATA['endpoint'], 'endpoint_hash' => hash('sha256', self::DATA['endpoint']), 'active' => true]);
+        $this->postJson(self::URL, array_replace(self::DATA, ['endpoint' => $variant]))->assertCreated();
+        $this->assertDatabaseHas('push_subscriptions', ['id' => $id, 'active' => false, 'endpoint_hash' => null]);
+        $this->assertDatabaseHas('push_subscriptions', ['user_id' => $other->id, 'endpoint' => self::DATA['endpoint'], 'active' => true]);
+    }
+
+    public static function equivalentEndpoints(): array
+    {
+        return [['HTTPS://push.example.com/device'], ['https://PUSH.EXAMPLE.COM/device'], ['https://push.example.com./device'], ['https://push.example.com:443/device']];
+    }
+
+    public function test_encoded_path_stays_distinct_and_response_types_are_consistent(): void
+    {
+        $this->actingAs(UserFactory::new()->create());
+        $created = $this->postJson(self::URL, self::DATA)->assertCreated();
+        $id = $created->json('id');
+        $this->assertSame(true, $created->json('active'));
+        $this->assertMatchesRegularExpression('/(?:Z|[+-]\\d{2}:\\d{2})$/', $created->json('created_at'));
+        $updated = $this->postJson(self::URL, self::DATA)->assertOk();
+        $this->assertSame(true, $updated->json('active'));
+        $this->assertMatchesRegularExpression('/(?:Z|[+-]\\d{2}:\\d{2})$/', $updated->json('created_at'));
+        $this->postJson(self::URL, array_replace(self::DATA, ['endpoint' => 'https://push.example.com/%64evice']))->assertCreated();
+        $deleted = $this->deleteJson(self::URL.'/'.$id)->assertOk();
+        $this->assertSame(false, $deleted->json('active'));
+        $this->assertMatchesRegularExpression('/(?:Z|[+-]\\d{2}:\\d{2})$/', $deleted->json('created_at'));
+        $this->assertDatabaseHas('push_subscriptions', ['id' => $id, 'endpoint_hash' => null]);
+        $this->assertNotEquals($id, $this->postJson(self::URL, self::DATA)->assertCreated()->json('id'));
+        $this->deleteJson(self::URL.'/999999999999999999999999999999')->assertNotFound();
+    }
+
+    public function test_normalization_preserves_path_query_and_nondefault_port(): void
+    {
+        $this->actingAs(UserFactory::new()->create());
+        $endpoint = 'HTTPS://PUSH.EXAMPLE.COM.:8443/%64evice?A=%64&b=2';
+        $this->postJson(self::URL, array_replace(self::DATA, ['endpoint' => $endpoint]))->assertCreated();
+        $normalized = 'https://push.example.com:8443/%64evice?A=%64&b=2';
+        $this->assertDatabaseHas('push_subscriptions', ['endpoint' => $normalized, 'endpoint_hash' => hash('sha256', $normalized)]);
     }
 
     public function test_missing_keys_and_no_key_logging(): void
@@ -92,6 +144,26 @@ class PushSubscriptionApiTest extends TestCase
         $this->postJson(self::URL, $wrong)->assertStatus(409);
         foreach (['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug', 'log'] as $level) {
             Log::shouldNotHaveReceived($level);
+        }
+    }
+
+    public function test_database_error_does_not_log_subscription_secrets_to_php_error_log(): void
+    {
+        $logFile = tempnam(sys_get_temp_dir(), 'push-log-');
+        $previous = ini_get('error_log');
+        ini_set('error_log', $logFile);
+        try {
+            $this->actingAs(UserFactory::new()->create());
+            $exception = new QueryException('mysql', 'insert into push_subscriptions values (?)', [self::DATA['endpoint']], new \Exception(self::DATA['keys']['auth'].' '.self::DATA['keys']['p256dh']));
+            DB::shouldReceive('transaction')->once()->andThrow($exception);
+            $this->postJson(self::URL, self::DATA)->assertStatus(503);
+            $log = file_get_contents($logFile);
+            foreach ([self::DATA['endpoint'], self::DATA['keys']['auth'], self::DATA['keys']['p256dh']] as $secret) {
+                $this->assertStringNotContainsString($secret, $log);
+            }
+        } finally {
+            ini_set('error_log', $previous);
+            unlink($logFile);
         }
     }
 }

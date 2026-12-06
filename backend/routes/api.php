@@ -26,7 +26,7 @@ Route::get('/auth/me', [AuthController::class, 'me'])
 Route::prefix('orchid')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/push/public-key', [PushSubscriptionController::class, 'publicKey']);
     Route::post('/push/subscriptions', [PushSubscriptionController::class, 'store']);
-    Route::delete('/push/subscriptions/{subscriptionId}', [PushSubscriptionController::class, 'destroy'])->whereNumber('subscriptionId');
+    Route::delete('/push/subscriptions/{subscriptionId}', [PushSubscriptionController::class, 'destroy'])->where('subscriptionId', '[0-9]{1,18}');
     Route::get('/care-proposals', 'App\\Http\\Controllers\\Orchid\\CareProposalController');
     Route::patch('/sites/{siteId}/coordinates', [SiteWeatherController::class, 'updateCoordinates'])->whereNumber('siteId');
     Route::get('/sites/{siteId}/weather', [SiteWeatherController::class, 'show'])->whereNumber('siteId');
