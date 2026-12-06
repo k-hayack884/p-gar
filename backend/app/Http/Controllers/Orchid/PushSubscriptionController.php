@@ -118,12 +118,15 @@ class PushSubscriptionController extends Controller
                 return false;
             }
         }
+        if (str_starts_with($url['host'] ?? '', '[')) {
+            return false;
+        }
         $host = strtolower(rtrim(trim($url['host'] ?? '', '[]'), '.'));
         if ($host === '' || $host === 'localhost' || $host === 'localhost.localdomain' || str_ends_with($host, '.localhost') || str_ends_with($host, '.local') || $host === 'internal' || str_ends_with($host, '.internal') || $host === 'home.arpa' || str_ends_with($host, '.home.arpa')) {
             return false;
         }
         if (filter_var($host, FILTER_VALIDATE_IP)) {
-            foreach (['100.64.0.0/10', '198.18.0.0/15', '224.0.0.0/4', '64:ff9b::/96', '64:ff9b:1::/48', '2001::/32', '2002::/16', 'ff00::/8'] as $network) {
+            foreach (['100.64.0.0/10', '198.18.0.0/15', '224.0.0.0/4'] as $network) {
                 if ($this->inNetwork($host, $network)) {
                     return false;
                 }

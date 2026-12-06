@@ -176,7 +176,19 @@ class PushSubscriptionApiTest extends TestCase
 
     public static function networkBoundaries(): array
     {
-        return [['100.64.0.0', false], ['100.63.255.255', true], ['100.127.255.255', false], ['100.128.0.0', true], ['198.18.0.0', false], ['198.17.255.255', true], ['198.19.255.255', false], ['198.20.0.0', true], ['[ff00::1]', false], ['[fe00::1]', true], ['[64:ff9b:1::1]', false], ['[64:ff9b:2::1]', true], ['[2001::1]', false], ['[2001:1::1]', true]];
+        return [['100.64.0.0', false], ['100.63.255.255', true], ['100.127.255.255', false], ['100.128.0.0', true], ['198.18.0.0', false], ['198.17.255.255', true], ['198.19.255.255', false], ['198.20.0.0', true], ['[ff00::1]', false], ['[fe00::1]', false], ['[64:ff9b:1::1]', false], ['[64:ff9b:2::1]', false], ['[2001::1]', false], ['[2001:1::1]', false], ['[2001:db8::1]', false], ['[2001:0db8:0000:0000:0000:0000:0000:0001]', false], ['[::ffff:8.8.8.8]', false], ['[2606:4700::1111]', false], ['[2606:4700:0000:0000:0000:0000:0000:1111]', false]];
+    }
+
+    #[DataProvider('pushProviderEndpoints')]
+    public function test_push_provider_domain_endpoints_are_accepted(string $endpoint): void
+    {
+        $this->actingAs(UserFactory::new()->create())
+            ->postJson(self::URL, array_replace(self::DATA, ['endpoint' => $endpoint]))->assertCreated();
+    }
+
+    public static function pushProviderEndpoints(): array
+    {
+        return [['https://fcm.googleapis.com/fcm/send/example'], ['https://updates.push.services.mozilla.com/wpush/v2/example'], ['https://web.push.apple.com/example'], ['https://example.notify.windows.com/example']];
     }
 
     public function test_created_at_uses_application_timezone(): void
