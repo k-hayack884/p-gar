@@ -12,6 +12,7 @@ use App\Http\Controllers\Orchid\PlantController;
 use App\Http\Controllers\Orchid\RepottingController;
 use App\Http\Controllers\Orchid\SiteWeatherController;
 use App\Http\Controllers\Orchid\WateringProposalController;
+use App\Http\Controllers\Orchid\WateringRecordController;
 use App\Http\Controllers\Orchid\ZoneController;
 use Illuminate\Support\Facades\Route;
 
@@ -40,6 +41,7 @@ Route::prefix('orchid')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/plants/{plantId}/fertilizing-proposal', [FertilizingController::class, 'show'])->whereNumber('plantId');
     Route::get('/plants/{plantId}/fertilizations', [FertilizingController::class, 'index'])->whereNumber('plantId');
     Route::post('/plants/{plantId}/fertilizations', [FertilizingController::class, 'store'])->whereNumber('plantId');
+    Route::post('/plants/{plantId}/waterings', [WateringRecordController::class, 'store'])->whereNumber('plantId');
     Route::get('/plants/{plantId}/watering-proposal', [WateringProposalController::class, 'show'])
         ->whereNumber('plantId');
     Route::get('/plants/{plantId}/photos/{photoId}/analyses', [PhotoAnalysisController::class, 'show'])
