@@ -1,0 +1,146 @@
+// @vitest-environment jsdom
+import { flushPromises, mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
+import { orchidAdapterKey } from '@/api/orchid'
+import OrchidView from '@/views/OrchidView.vue'
+import type { OrchidItem, Proposal } from '@/types/orchid'
+
+const makeItem = (): OrchidItem => {
+  const base: Proposal = { action: '実施する', status: '', due_on: null, reasons: [], unconfirmed: [], uncertainty: null, urgency: null, evidence: {} }
+  return { plant: { id: 9, name: '胡蝶蘭', category: 'phalaenopsis' }, zone: { id: 1, name: '室内', environment: 'indoor' }, urgency: null, proposals: {
+    watering: { ...base, action: '今日水やり', status: '今日水やり', next_check_on: null },
+    fertilizing: { ...base, status: '次の水やり時に施肥' },
+    repotting: { ...base, status: '適期' },
+    movement: { ...base, status: '室内へ移動', destination_candidates: [{ id: 2, name: '温室' }], calculated_at: null },
+  } }
+}
+const adapter = (overrides: Record<string, unknown> = {}) => ({
+  getCareProposals: vi.fn().mockResolvedValue({ as_of: 'now', items: [makeItem()] }),
+  recordFertilization: vi.fn().mockResolvedValue({}), recordRepotting: vi.fn().mockResolvedValue({}),
+  recordMovement: vi.fn().mockResolvedValue({}), recordWatering: vi.fn().mockResolvedValue({}),
+  recordMoistureCheck: vi.fn().mockResolvedValue({}), ...overrides,
+})
+const mountView = (api: ReturnType<typeof adapter>) => mount(OrchidView, { global: { provide: { [orchidAdapterKey as symbol]: api } } })
+
+describe('orchid action UI', () => {
+  it('shows per-plant actions only for implementation candidates and never shows high urgency', async () => {
+    const data = makeItem(); data.proposals.fertilizing.status = '確認'; data.proposals.repotting.status = '経過観察'; data.urgency = 'high'
+    const api = adapter({ getCareProposals: vi.fn().mockResolvedValue({ as_of: 'now', items: [data] }) })
+    const wrapper = mountView(api); await flushPromises()
+    expect(wrapper.findAll('button').map(b => b.text())).toContain('まだ湿っていた')
+    expect(wrapper.findAll('button').map(b => b.text())).not.toContain('一括')
+    expect(wrapper.text()).not.toContain('緊急度 高')
+    expect(wrapper.findAll('section')[1]!.text()).not.toContain('後で確認')
+    expect(wrapper.findAll('button').filter(b => b.text() === '実施を記録')).toHaveLength(1)
+  })
+
+  it('sends moisture check in one tap and refetches the list', async () => {
+    const record = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({})
+    const api = adapter({ recordMoistureCheck: record }); const wrapper = mountView(api); await flushPromises()
+    const button = wrapper.get('button[aria-label="胡蝶蘭:まだ湿っていた"]')
+    await button.trigger('click'); await flushPromises(); await button.trigger('click'); await flushPromises()
+    expect(record).toHaveBeenCalledWith(9, expect.objectContaining({ client_uuid: expect.any(String) }))
+    expect(record.mock.calls[0]).toEqual(record.mock.calls[1])
+    expect(api.getCareProposals).toHaveBeenCalledTimes(2)
+  })
+
+  it('uses getRandomValues to make a UUID when randomUUID is unavailable', async () => {
+    const getRandomValues = vi.fn((bytes: Uint8Array) => { bytes.fill(1); return bytes })
+    vi.stubGlobal('crypto', { getRandomValues })
+    try {
+      const api = adapter(); const wrapper = mountView(api); await flushPromises()
+      await wrapper.get('button[aria-label="胡蝶蘭:まだ湿っていた"]').trigger('click'); await flushPromises()
+      const payload = (api.recordMoistureCheck as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]
+      expect(getRandomValues).toHaveBeenCalledTimes(1)
+      expect(payload.client_uuid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/)
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('sends the selected work fields and retains the same UUID on retry', async () => {
+    const record = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({})
+    const api = adapter({ recordFertilization: record }); const wrapper = mountView(api); await flushPromises()
+    await wrapper.get('button[aria-label="胡蝶蘭:施肥を記録"]').trigger('click')
+    await wrapper.get('select[aria-label="施肥製品"]').setValue('hyponex_orchid')
+    await wrapper.get('input[aria-label="量"]').setValue('1ml')
+    await wrapper.get('form').trigger('submit'); await flushPromises()
+    expect(record).toHaveBeenCalledTimes(1)
+    await wrapper.get('button[aria-label="送信を再試行"]').trigger('click'); await flushPromises()
+    expect(record).toHaveBeenCalledTimes(2)
+    expect(record.mock.calls[0]).toEqual(record.mock.calls[1])
+    expect(record.mock.calls[0]?.[1]).toMatchObject({ product_key: 'hyponex_orchid', quantity: '1ml', worked_at: expect.stringMatching(/\+09:00$/), client_uuid: expect.any(String) })
+  })
+
+  it('records repotting with editable JST time and optional memo', async () => {
+    const api = adapter(); const wrapper = mountView(api); await flushPromises()
+    await wrapper.get('button[aria-label="胡蝶蘭:植え替えを記録"]').trigger('click')
+    const time = wrapper.get('input[aria-label="実施日時"]')
+    expect(time.element.value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
+    await time.setValue('2026-12-06T20:30')
+    await wrapper.get('form').trigger('submit'); await flushPromises()
+    expect(api.recordRepotting).toHaveBeenCalledWith(9, expect.objectContaining({ worked_at: '2026-12-06T20:30:00+09:00' }))
+    expect(api.getCareProposals).toHaveBeenCalledTimes(2)
+  })
+
+  it('requires product, quantity and other product name without a date range', async () => {
+    const wrapper = mountView(adapter()); await flushPromises()
+    await wrapper.get('button[aria-label="胡蝶蘭:施肥を記録"]').trigger('click')
+    await wrapper.get('select[aria-label="施肥製品"]').setValue('other')
+    expect(wrapper.get('select[aria-label="施肥製品"]').attributes('required')).toBeDefined()
+    expect(wrapper.get('input[aria-label="製品名"]').attributes('required')).toBeDefined()
+    expect(wrapper.get('input[aria-label="量"]').attributes('required')).toBeDefined()
+    const date = wrapper.get('input[aria-label="実施日時"]')
+    expect(date.attributes('required')).toBeDefined()
+    expect(date.attributes('min')).toBeUndefined(); expect(date.attributes('max')).toBeUndefined()
+  })
+
+  it('sends movement only to a listed destination and formats JST time', async () => {
+    const api = adapter(); const wrapper = mountView(api); await flushPromises()
+    await wrapper.get('button[aria-label="胡蝶蘭:移動を記録"]').trigger('click')
+    const destination = wrapper.get('select[aria-label="移動先"]')
+    expect(destination.findAll('option').map(option => option.text())).toEqual(['選択してください', '温室'])
+    await destination.setValue('2')
+    await wrapper.get('input[aria-label="実施日時"]').setValue('2026-12-06T20:30')
+    await wrapper.get('form').trigger('submit'); await flushPromises()
+    expect(api.recordMovement).toHaveBeenCalledWith(9, { zone_id: 2, moved_at: '2026-12-06 20:30:00' })
+  })
+
+  it('shows a separate GET retry after a saved POST and preserves temporary defer state across GET', async () => {
+    const get = vi.fn().mockResolvedValueOnce({ as_of: 'now', items: [makeItem()] }).mockRejectedValueOnce(new Error()).mockResolvedValueOnce({ as_of: 'now', items: [makeItem()] })
+    const api = adapter({ getCareProposals: get }); const wrapper = mountView(api); await flushPromises()
+    await wrapper.get('button[aria-label="胡蝶蘭:施肥を後で確認"]').trigger('click')
+    expect(wrapper.text()).toContain('後で確認中')
+    await wrapper.get('button[aria-label="胡蝶蘭:まだ湿っていた"]').trigger('click'); await flushPromises()
+    expect(wrapper.text()).toContain('記録は保存されました')
+    expect(wrapper.findAll('button').map(b => b.text())).toContain('一覧を再取得')
+    expect(api.recordMoistureCheck).toHaveBeenCalledTimes(1)
+    await wrapper.get('button').trigger('click'); await flushPromises()
+    expect(wrapper.text()).toContain('後で確認中')
+    expect(api.recordMoistureCheck).toHaveBeenCalledTimes(1)
+    await wrapper.get('button[aria-label="胡蝶蘭:施肥を元に戻す"]').trigger('click')
+    expect(wrapper.text()).not.toContain('後で確認中')
+  })
+
+  it('does not persist defer state and discards it when leaving the screen', async () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem')
+    const api = adapter(); const wrapper = mountView(api); await flushPromises()
+    await wrapper.get('button[aria-label="胡蝶蘭:施肥を見送り"]').trigger('click')
+    expect(wrapper.text()).toContain('見送り中')
+    expect(setItem).not.toHaveBeenCalled()
+    wrapper.unmount()
+    const reopened = mountView(adapter()); await flushPromises()
+    expect(reopened.text()).not.toContain('見送り中')
+    setItem.mockRestore()
+  })
+
+  it('keeps 409 distinct from success and refreshes existing results', async () => {
+    const conflict = Object.assign(new Error('conflict'), { response: { status: 409 } })
+    const api = adapter({ recordWatering: vi.fn().mockRejectedValue(conflict) }); const wrapper = mountView(api); await flushPromises()
+    await wrapper.get('button[aria-label="胡蝶蘭:水やりを記録"]').trigger('click')
+    await wrapper.get('input[aria-label="実施日時"]').setValue('2026-12-06T20:30')
+    await wrapper.get('form').trigger('submit'); await flushPromises()
+    expect(api.recordWatering).toHaveBeenCalledWith(9, expect.objectContaining({ worked_at: '2026-12-06T20:30:00+09:00', client_uuid: expect.any(String) }))
+    expect(wrapper.text()).toContain('既存の記録を確認')
+    expect(api.getCareProposals).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).not.toContain('記録しました')
+  })
+})
