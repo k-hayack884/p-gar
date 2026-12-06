@@ -45,6 +45,7 @@ class OrchidRegistrationFlowTest extends TestCase
         $url = self::API.'/plants/'.$plant;
         $move = ['zone_id' => $destination, 'moved_at' => '2026-11-23 10:00:00'];
         $observation = ['observed_at' => '2026-11-23 10:15:00', 'new_growth' => '新根'];
+        $this->travelTo(Carbon::parse('2026-11-23 10:00:00', 'Asia/Tokyo'));
         $this->postJson($url.'/moves', $move)->assertCreated();
         $this->postJson($url.'/observations', $observation)->assertCreated();
         $path = $this->post($url.'/photos', $this->photo(), ['Accept' => 'application/json'])

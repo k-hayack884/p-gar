@@ -277,7 +277,9 @@ final class RepottingProposalTest extends TestCase
     public function test_exceeded_sourced_cycle_is_preparation_unless_flowering(): void
     {
         $this->plant->update(['category' => 'cattleya']);
+        $this->travelTo(Carbon::parse('2024-01-01 12:00:00', 'Asia/Tokyo'));
         $this->postJson($this->historyEndpoint(), ['worked_at' => '2024-01-01'])->assertCreated();
+        $this->travelTo(Carbon::parse('2026-11-25 01:30:00', 'Asia/Tokyo'));
         $this->getJson($this->endpoint)->assertOk()->assertJsonPath('status', '経過観察');
 
         $this->travelTo(Carbon::parse('2027-01-02', 'Asia/Tokyo'));
@@ -298,6 +300,7 @@ final class RepottingProposalTest extends TestCase
     public function test_cycle_expires_after_the_jst_anniversary_instant(): void
     {
         $this->plant->update(['category' => 'cattleya']);
+        $this->travelTo(Carbon::parse('2024-01-01 12:00:00', 'Asia/Tokyo'));
         $this->postJson($this->historyEndpoint(), ['worked_at' => '2024-01-01'])->assertCreated();
 
         foreach ([

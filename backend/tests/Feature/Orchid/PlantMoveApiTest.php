@@ -61,6 +61,7 @@ class PlantMoveApiTest extends TestCase
         $destination = $this->zoneFor($this->owner);
         $data = ['zone_id' => $destination->id, 'moved_at' => '2026-11-24 13:10:00'];
 
+        $this->travelTo(Carbon::parse('2026-11-24 13:10:00', 'Asia/Tokyo'));
         $this->postJson($this->endpoint(), $data)->assertCreated();
         $this->assertDatabaseHas('moves', ['plant_id' => $this->plant->id] + $data);
         $this->assertSame($destination->id, $this->plant->refresh()->zone_id);
@@ -94,6 +95,7 @@ class PlantMoveApiTest extends TestCase
         $before = ['zone_id' => $this->zoneFor($this->owner)->getKey(), 'moved_at' => '2026-11-24 08:00:00'];
         $after = ['zone_id' => $this->zoneFor($this->owner)->getKey(), 'moved_at' => '2026-11-24 09:00:00'];
 
+        $this->travelTo(Carbon::parse('2026-11-24 09:00:00', 'Asia/Tokyo'));
         $this->postJson($this->endpoint(), $before)->assertCreated();
         $this->assertDatabaseHas('moves', ['plant_id' => $this->plant->getKey()] + $before);
         $this->assertSame($this->zone->getKey(), $this->plant->refresh()->getAttribute('zone_id'));
@@ -108,6 +110,7 @@ class PlantMoveApiTest extends TestCase
         $latest = ['zone_id' => $this->zoneFor($this->owner)->getKey(), 'moved_at' => '2026-11-24 13:00:00'];
         $earlier = ['zone_id' => $this->zoneFor($this->owner)->getKey(), 'moved_at' => '2026-11-24 12:30:00'];
 
+        $this->travelTo(Carbon::parse('2026-11-24 13:00:00', 'Asia/Tokyo'));
         $this->postJson($this->endpoint(), $latest)->assertCreated();
         $this->postJson($this->endpoint(), $earlier)->assertCreated();
 
@@ -122,6 +125,7 @@ class PlantMoveApiTest extends TestCase
         $first = $this->zoneFor($this->owner);
         $second = $this->zoneFor($this->owner);
 
+        $this->travelTo(Carbon::parse('2026-11-24 13:00:00', 'Asia/Tokyo'));
         $this->postJson($this->endpoint(), ['zone_id' => $first->getKey()] + $time)->assertCreated();
         $this->postJson($this->endpoint(), ['zone_id' => $second->getKey()] + $time)->assertCreated();
 
@@ -138,6 +142,7 @@ class PlantMoveApiTest extends TestCase
         $otherDestination = ['zone_id' => $secondZone, 'moved_at' => $later['moved_at']];
         $plantId = $this->plant->getKey();
 
+        $this->travelTo(Carbon::parse('2026-11-24 14:00:00', 'Asia/Tokyo'));
         $this->postJson($this->endpoint(), $first)->assertCreated();
         $this->postJson($this->endpoint(), $later)->assertCreated();
         $this->postJson($this->endpoint(), $otherDestination)->assertCreated();
@@ -169,6 +174,7 @@ class PlantMoveApiTest extends TestCase
         $destination = $this->zoneFor($this->owner);
         Plant::updated(static fn () => throw new \RuntimeException('Simulated location update failure'));
 
+        $this->travelTo(Carbon::parse('2026-11-24 13:10:00', 'Asia/Tokyo'));
         $this->postJson($this->endpoint(), [
             'zone_id' => $destination->id, 'moved_at' => '2026-11-24 13:10:00',
         ])->assertInternalServerError();

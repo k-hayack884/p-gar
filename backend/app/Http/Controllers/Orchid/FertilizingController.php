@@ -10,6 +10,7 @@ use App\Infrastructure\Models\Plant;
 use App\Infrastructure\Models\WorkLog;
 use App\Infrastructure\Repositories\OrchidFertilizingLogs;
 use App\Support\JapanTime;
+use App\Support\WorkDateRange;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -43,8 +44,14 @@ final class FertilizingController extends Controller
             'memo' => ['nullable', 'string', 'max:500'],
             'client_uuid' => ['nullable', 'uuid'],
         ]);
-        $attributes['worked_at'] = Carbon::parse($attributes['worked_at'], JapanTime::TIMEZONE)
+        $inputWorkedAt = $attributes['worked_at'];
+        $attributes['worked_at'] = Carbon::parse($inputWorkedAt, JapanTime::TIMEZONE)
             ->setTimezone(JapanTime::TIMEZONE)->toDateTimeString();
+
+        $uuid = $attributes['client_uuid'] ?? null;
+        if ($uuid === null || ! WorkLog::query()->where('client_uuid', $uuid)->exists()) {
+            WorkDateRange::validate($inputWorkedAt, 'worked_at');
+        }
 
         try {
             $record = WorkLog::query()->create([

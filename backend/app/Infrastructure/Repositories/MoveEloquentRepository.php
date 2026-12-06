@@ -10,6 +10,7 @@ use App\Infrastructure\Models\Plant;
 use App\Infrastructure\Models\Zone;
 use App\Infrastructure\Repositories\Concerns\ScopesByOwnUser;
 use App\Support\JapanTime;
+use App\Support\WorkDateRange;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -43,6 +44,8 @@ final class MoveEloquentRepository
             if ($duplicate !== null) {
                 throw new DuplicateMoveException;
             }
+
+            WorkDateRange::validate($attributes['moved_at'], 'moved_at');
 
             $record = new Move(['plant_id' => $plantId] + $attributes);
             if (! $record->save()) {

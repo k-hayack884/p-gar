@@ -20,6 +20,12 @@ final class WateringRecordTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->travelTo(Carbon::parse('2026-11-25 01:30:00', 'Asia/Tokyo'));
+    }
+
     private function plant(): Plant
     {
         $user = UserFactory::new()->create();

@@ -3,6 +3,7 @@
 use App\Infrastructure\Models\User;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 putenv('APP_ENV=testing');
 if (getenv('DB_CONNECTION') !== 'mysql' || getenv('DB_DATABASE') !== 'p_gar_test') {
@@ -12,6 +13,7 @@ require dirname(__DIR__, 2).'/vendor/autoload.php';
 $app = require dirname(__DIR__, 2).'/bootstrap/app.php';
 $kernel = $app->make(Kernel::class);
 $kernel->bootstrap();
+Carbon::setTestNow(Carbon::parse('2026-11-25 01:30:00', 'Asia/Tokyo'));
 if (config('database.default') !== 'mysql' || config('database.connections.mysql.database') !== 'p_gar_test') {
     throw new RuntimeException('The isolated MySQL test database is required.');
 }
