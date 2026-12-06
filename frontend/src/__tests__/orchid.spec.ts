@@ -55,11 +55,11 @@ describe('洋蘭一覧', () => {
     expect(article.compareDocumentPosition(plantBadges[0]!.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(plantBadges[0]!.element.compareDocumentPosition(sections[0]!.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
-  it('系統と置き場が null のとき代替表示し操作ボタンを出さない', () => {
+  it('系統と置き場が null のとき代替表示し水やり確認だけは株ごとに出す', () => {
     const wrapper = mount(OrchidRow, { props: { item: item(1, '蘭') } })
     expect(wrapper.text()).toContain('系統: 不明')
     expect(wrapper.text()).toContain('置き場: 未設定')
-    expect(wrapper.find('button').exists()).toBe(false)
+    expect(wrapper.findAll('button').map(button => button.text())).toEqual(['まだ湿っていた'])
   })
   it.each(['watering', 'fertilizing', 'repotting', 'movement'] as const)('提案 %s の緊急度を行内に表示する', (key) => {
     for (const [urgency, expected] of [['medium', '◆ 緊急度 中'], ['low', '● 緊急度 低'], [null, '○ 緊急度なし']] as const) {
