@@ -81,7 +81,7 @@ describe('orchid action UI', () => {
     expect(api.getCareProposals).toHaveBeenCalledTimes(2)
   })
 
-  it('requires product, quantity and other product name without a date range', async () => {
+  it('requires product, quantity and other product name while enforcing the date range', async () => {
     const wrapper = mountView(adapter()); await flushPromises()
     await wrapper.get('button[aria-label="胡蝶蘭:施肥を記録"]').trigger('click')
     await wrapper.get('select[aria-label="施肥製品"]').setValue('other')
@@ -90,7 +90,7 @@ describe('orchid action UI', () => {
     expect(wrapper.get('input[aria-label="量"]').attributes('required')).toBeDefined()
     const date = wrapper.get('input[aria-label="実施日時"]')
     expect(date.attributes('required')).toBeDefined()
-    expect(date.attributes('min')).toBeUndefined(); expect(date.attributes('max')).toBeUndefined()
+    expect(date.attributes('min')).toBeDefined(); expect(date.attributes('max')).toBeDefined()
   })
 
   it('sends movement only to a listed destination and formats JST time', async () => {
@@ -155,7 +155,7 @@ describe('orchid action UI', () => {
     expect(buttons).toContain('水やりを記録'); expect(buttons).toContain('後で確認'); expect(buttons).toContain('見送り')
   })
 
-  it('uses a fixed JST initial datetime and has no range on all four work forms', async () => {
+  it('uses a fixed JST initial datetime and a shared inclusive range on all four work forms', async () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-06T15:30:00.000Z'))
     try {
       const wrapper = mountView(adapter()); await flushPromises()
@@ -163,10 +163,116 @@ describe('orchid action UI', () => {
       for (const action of actions) {
         await wrapper.get(`button[aria-label="胡蝶蘭:${action}を記録"]`).trigger('click')
         const time = wrapper.get('input[aria-label="実施日時"]')
+        expect(time.attributes('type')).toBe('datetime-local')
         expect(time.element.value).toBe('2026-12-07T00:30')
-        expect(time.attributes('min')).toBeUndefined(); expect(time.attributes('max')).toBeUndefined()
+        expect(time.attributes('min')).toBe('2026-11-07T00:30')
+        expect(time.attributes('max')).toBe('2026-12-07T00:35')
         await wrapper.get('[role="dialog"] button[type="button"]').trigger('click')
       }
+    } finally { vi.useRealTimers() }
+  })
+
+  it('does not submit a datetime before the lower boundary', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-06T15:30:00.000Z'))
+    try {
+      const api = adapter(); const wrapper = mountView(api); await flushPromises()
+      await wrapper.get('button[aria-label="胡蝶蘭:水やりを記録"]').trigger('click')
+      await wrapper.get('input[aria-label="実施日時"]').setValue('2026-11-07T00:29')
+      await wrapper.get('form').trigger('submit'); await flushPromises()
+      expect(api.recordWatering).not.toHaveBeenCalled()
+      expect(wrapper.get('[role="dialog"]').exists()).toBe(true)
+      await wrapper.get('input[aria-label="実施日時"]').setValue('2026-11-07T00:30')
+      await wrapper.get('form').trigger('submit'); await flushPromises()
+      expect(api.recordWatering).toHaveBeenCalledWith(9, expect.objectContaining({ worked_at: '2026-11-07T00:30:00+09:00' }))
+    } finally { vi.useRealTimers() }
+  })
+
+  it('rejects a datetime after the upper boundary and accepts the boundary', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-06T15:30:00.000Z'))
+    try {
+      const api = adapter(); const wrapper = mountView(api); await flushPromises()
+      await wrapper.get('button[aria-label="胡蝶蘭:移動を記録"]').trigger('click')
+      await wrapper.get('select[aria-label="移動先"]').setValue('2')
+      const time = wrapper.get('input[aria-label="実施日時"]')
+      await time.setValue('2026-12-07T00:36')
+      await wrapper.get('form').trigger('submit'); await flushPromises()
+      expect(api.recordMovement).not.toHaveBeenCalled()
+      expect(wrapper.get('[role="dialog"]').exists()).toBe(true)
+      await time.setValue('2026-12-07T00:35')
+      await wrapper.get('form').trigger('submit'); await flushPromises()
+      expect(api.recordMovement).toHaveBeenCalledWith(9, { zone_id: 2, moved_at: '2026-12-07 00:35:00' })
+    } finally { vi.useRealTimers() }
+  })
+
+  it('sends the allowed boundaries for fertilizing and repotting as JST instants', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-06T15:30:00.000Z'))
+    try {
+      const api = adapter(); const wrapper = mountView(api); await flushPromises()
+      await wrapper.get('button[aria-label="胡蝶蘭:施肥を記録"]').trigger('click')
+      await wrapper.get('select[aria-label="施肥製品"]').setValue('hyponex_orchid')
+      await wrapper.get('input[aria-label="量"]').setValue('1ml')
+      await wrapper.get('input[aria-label="実施日時"]').setValue('2026-11-07T00:30')
+      await wrapper.get('form').trigger('submit'); await flushPromises()
+      expect(api.recordFertilization).toHaveBeenCalledWith(9, expect.objectContaining({ worked_at: '2026-11-07T00:30:00+09:00' }))
+      await wrapper.get('button[aria-label="胡蝶蘭:植え替えを記録"]').trigger('click')
+      await wrapper.get('input[aria-label="実施日時"]').setValue('2026-12-07T00:35')
+      await wrapper.get('form').trigger('submit'); await flushPromises()
+      expect(api.recordRepotting).toHaveBeenCalledWith(9, expect.objectContaining({ worked_at: '2026-12-07T00:35:00+09:00' }))
+    } finally { vi.useRealTimers() }
+  })
+
+  it('shows the worked_at 422 message and lets the user correct it without changing UUID or refreshing', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-06T15:30:00.000Z'))
+    try {
+      const error = Object.assign(new Error('validation failed'), { response: { status: 422, data: { errors: { worked_at: ['サーバー日時エラー'] } } } })
+      const record = vi.fn().mockRejectedValueOnce(error).mockResolvedValueOnce({})
+      const api = adapter({ recordWatering: record }); const wrapper = mountView(api); await flushPromises()
+      await wrapper.get('button[aria-label="胡蝶蘭:水やりを記録"]').trigger('click')
+      await wrapper.get('form').trigger('submit'); await flushPromises()
+      expect(wrapper.get('[role="alert"]').text()).toContain('サーバー日時エラー')
+      expect(wrapper.get('[role="dialog"]').exists()).toBe(true)
+      expect(wrapper.get('input[aria-label="実施日時"]').attributes('disabled')).toBeUndefined()
+      expect(api.getCareProposals).toHaveBeenCalledTimes(1)
+      const rejectedUuid = record.mock.calls[0]?.[1].client_uuid
+      await wrapper.get('input[aria-label="実施日時"]').setValue('2026-12-07T00:31')
+      await wrapper.get('form').trigger('submit'); await flushPromises()
+      expect(record).toHaveBeenCalledTimes(2)
+      expect(record.mock.calls[1]?.[1].client_uuid).toBe(rejectedUuid)
+      expect(api.getCareProposals).toHaveBeenCalledTimes(2)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('shows the moved_at 422 message without refreshing or closing the form', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-06T15:30:00.000Z'))
+    try {
+      const error = Object.assign(new Error('validation failed'), { response: { status: 422, data: { errors: { moved_at: ['サーバー移動日時エラー'] } } } })
+      const api = adapter({ recordMovement: vi.fn().mockRejectedValue(error) }); const wrapper = mountView(api); await flushPromises()
+      await wrapper.get('button[aria-label="胡蝶蘭:移動を記録"]').trigger('click')
+      await wrapper.get('select[aria-label="移動先"]').setValue('2')
+      await wrapper.get('form').trigger('submit'); await flushPromises()
+      expect(wrapper.get('[role="alert"]').text()).toContain('サーバー移動日時エラー')
+      expect(wrapper.get('[role="dialog"]').exists()).toBe(true)
+      expect(api.getCareProposals).toHaveBeenCalledTimes(1)
+      expect(api.recordMovement).toHaveBeenCalledTimes(1)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('rounds minute-precision bounds inward and refreshes them before submission', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-06T15:30:37.000Z'))
+    try {
+      const api = adapter(); const wrapper = mountView(api); await flushPromises()
+      await wrapper.get('button[aria-label="胡蝶蘭:水やりを記録"]').trigger('click')
+      const time = wrapper.get('input[aria-label="実施日時"]')
+      expect(time.attributes('min')).toBe('2026-11-07T00:31')
+      expect(time.attributes('max')).toBe('2026-12-07T00:35')
+      await time.setValue('2026-11-07T00:31')
+      vi.setSystemTime(new Date('2026-12-06T15:31:07.000Z'))
+      await wrapper.get('form').trigger('submit'); await flushPromises()
+      expect(time.attributes('min')).toBe('2026-11-07T00:32')
+      expect(api.recordWatering).not.toHaveBeenCalled()
+      await time.setValue('2026-11-07T00:32')
+      await wrapper.get('form').trigger('submit'); await flushPromises()
+      expect(api.recordWatering).toHaveBeenCalledWith(9, expect.objectContaining({ worked_at: '2026-11-07T00:32:00+09:00' }))
     } finally { vi.useRealTimers() }
   })
 
