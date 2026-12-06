@@ -5,6 +5,7 @@ namespace Tests\Feature\Orchid;
 use Database\Factories\UserFactory;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -112,7 +113,7 @@ class PushSubscriptionApiTest extends TestCase
         $updated = $this->postJson(self::URL, self::DATA)->assertOk();
         $this->assertSame(true, $updated->json('active'));
         $this->assertMatchesRegularExpression('/(?:Z|[+-]\\d{2}:\\d{2})$/', $updated->json('created_at'));
-        $this->postJson(self::URL, array_replace(self::DATA, ['endpoint' => 'https://push.example.com/%64evice']))->assertCreated();
+        $this->postJson(self::URL, array_replace(self::DATA, ['endpoint' => 'https://push.example.com/%64evice']))->assertUnprocessable();
         $deleted = $this->deleteJson(self::URL.'/'.$id)->assertOk();
         $this->assertSame(false, $deleted->json('active'));
         $this->assertMatchesRegularExpression('/(?:Z|[+-]\\d{2}:\\d{2})$/', $deleted->json('created_at'));
@@ -124,10 +125,73 @@ class PushSubscriptionApiTest extends TestCase
     public function test_normalization_preserves_path_query_and_nondefault_port(): void
     {
         $this->actingAs(UserFactory::new()->create());
-        $endpoint = 'HTTPS://PUSH.EXAMPLE.COM.:8443/%64evice?A=%64&b=2';
+        $endpoint = 'HTTPS://PUSH.EXAMPLE.COM.:8443/%2fevice?A=%2f&b=2';
         $this->postJson(self::URL, array_replace(self::DATA, ['endpoint' => $endpoint]))->assertCreated();
-        $normalized = 'https://push.example.com:8443/%64evice?A=%64&b=2';
+        $normalized = 'https://push.example.com:8443/%2Fevice?A=%2F&b=2';
         $this->assertDatabaseHas('push_subscriptions', ['endpoint' => $normalized, 'endpoint_hash' => hash('sha256', $normalized)]);
+    }
+
+    #[DataProvider('unsafeRewriteEndpoints')]
+    public function test_unsafe_url_rewrites_are_rejected(string $endpoint): void
+    {
+        $this->actingAs(UserFactory::new()->create());
+        $this->postJson(self::URL, self::DATA)->assertCreated();
+        $data = array_replace(self::DATA, ['endpoint' => $endpoint, 'keys' => ['p256dh' => 'different', 'auth' => 'different']]);
+        $this->actingAs(UserFactory::new()->create())->postJson(self::URL, $data)->assertUnprocessable();
+        $this->assertDatabaseCount('push_subscriptions', 1);
+    }
+
+    public static function unsafeRewriteEndpoints(): array
+    {
+        return array_map(fn ($url) => [$url], ['https://push.example.com/./device', 'https://push.example.com/a/../device', 'https://push.example.com/device?', 'https://push.example.com/%64evice', 'https://push.example.com/device?x=%7e']);
+    }
+
+    public function test_percent_encoding_hex_case_cannot_bypass_ownership(): void
+    {
+        $this->actingAs(UserFactory::new()->create());
+        $data = array_replace(self::DATA, ['endpoint' => 'https://push.example.com/%2f?x=%3f']);
+        $id = $this->postJson(self::URL, $data)->assertCreated()->json('id');
+        $data['endpoint'] = 'https://push.example.com/%2F?x=%3F';
+        $this->postJson(self::URL, $data)->assertOk()->assertJsonPath('id', $id);
+        $data['keys']['auth'] = 'wrong';
+        $this->actingAs(UserFactory::new()->create())->postJson(self::URL, $data)->assertStatus(409);
+    }
+
+    public function test_empty_path_and_slash_share_ownership(): void
+    {
+        $this->actingAs(UserFactory::new()->create());
+        $id = $this->postJson(self::URL, array_replace(self::DATA, ['endpoint' => 'https://push.example.com']))->assertCreated()->json('id');
+        $wrong = array_replace(self::DATA, ['endpoint' => 'https://push.example.com/', 'keys' => ['p256dh' => 'different', 'auth' => 'different']]);
+        $this->actingAs(UserFactory::new()->create())->postJson(self::URL, $wrong)->assertStatus(409);
+        $this->assertDatabaseHas('push_subscriptions', ['id' => $id, 'endpoint' => 'https://push.example.com/']);
+    }
+
+    #[DataProvider('networkBoundaries')]
+    public function test_ip_range_boundaries(string $address, bool $allowed): void
+    {
+        $this->actingAs(UserFactory::new()->create());
+        $response = $this->postJson(self::URL, array_replace(self::DATA, ['endpoint' => 'https://'.$address.'/x']));
+        $response->assertStatus($allowed ? 201 : 422);
+    }
+
+    public static function networkBoundaries(): array
+    {
+        return [['100.64.0.0', false], ['100.63.255.255', true], ['100.127.255.255', false], ['100.128.0.0', true], ['198.18.0.0', false], ['198.17.255.255', true], ['198.19.255.255', false], ['198.20.0.0', true], ['[ff00::1]', false], ['[fe00::1]', true], ['[64:ff9b:1::1]', false], ['[64:ff9b:2::1]', true], ['[2001::1]', false], ['[2001:1::1]', true]];
+    }
+
+    public function test_created_at_uses_application_timezone(): void
+    {
+        config(['app.timezone' => 'Asia/Tokyo']);
+        date_default_timezone_set('Asia/Tokyo');
+        try {
+            $this->travelTo(Carbon::parse('2026-06-01 12:34:56', 'Asia/Tokyo'));
+            $this->actingAs(UserFactory::new()->create());
+            $id = $this->postJson(self::URL, self::DATA)->assertCreated()->assertJsonPath('created_at', '2026-06-01T12:34:56+09:00')->json('id');
+            $this->deleteJson(self::URL.'/'.$id)->assertOk()->assertJsonPath('created_at', '2026-06-01T12:34:56+09:00');
+        } finally {
+            $this->travelBack();
+            date_default_timezone_set('UTC');
+        }
     }
 
     public function test_missing_keys_and_no_key_logging(): void

@@ -59,7 +59,7 @@ class PushSubscriptionController extends Controller
                 }
                 $row = DB::table('push_subscriptions')->where('id', $id)->first(['id', 'active', 'created_at']);
 
-                return response()->json(['id' => $row->id, 'active' => (bool) $row->active, 'created_at' => Carbon::parse($row->created_at, 'UTC')->toIso8601String()], $status);
+                return response()->json(['id' => $row->id, 'active' => (bool) $row->active, 'created_at' => Carbon::parse($row->created_at, config('app.timezone'))->toIso8601String()], $status);
             });
         } catch (QueryException $e) {
             if ($e->getCode() === '23000') {
@@ -79,7 +79,7 @@ class PushSubscriptionController extends Controller
 
         $row = DB::table('push_subscriptions')->where('id', $subscriptionId)->where('user_id', $request->user()->getAuthIdentifier())->first(['id', 'created_at']);
 
-        return response()->json(['id' => $row->id, 'active' => false, 'created_at' => Carbon::parse($row->created_at, 'UTC')->toIso8601String()]);
+        return response()->json(['id' => $row->id, 'active' => false, 'created_at' => Carbon::parse($row->created_at, config('app.timezone'))->toIso8601String()]);
     }
 
     private function normalizeEndpoint(string $endpoint): string
@@ -88,7 +88,11 @@ class PushSubscriptionController extends Controller
         $host = strtolower(rtrim($url['host'], '.'));
         $port = isset($url['port']) && $url['port'] !== 443 ? ':'.$url['port'] : '';
 
-        return strtolower($url['scheme']).'://'.$host.$port.($url['path'] ?? '').(array_key_exists('query', $url) ? '?'.$url['query'] : '');
+        $suffix = ($url['path'] ?? '') ?: '/';
+        $suffix .= array_key_exists('query', $url) ? '?'.$url['query'] : '';
+        $suffix = preg_replace_callback('/%[0-9a-f]{2}/i', fn ($match) => strtoupper($match[0]), $suffix);
+
+        return strtolower($url['scheme']).'://'.$host.$port.$suffix;
     }
 
     private function validEndpoint(string $endpoint): bool
@@ -100,12 +104,26 @@ class PushSubscriptionController extends Controller
         if (! is_array($url) || strtolower($url['scheme'] ?? '') !== 'https' || isset($url['user']) || isset($url['pass']) || isset($url['fragment'])) {
             return false;
         }
+        $path = $url['path'] ?? '';
+        if (preg_match('~(?:^|/)\.{1,2}(?:/|$)~', $path) || (array_key_exists('query', $url) && $url['query'] === '')) {
+            return false;
+        }
+        $suffix = $path.'?'.($url['query'] ?? '');
+        if (preg_match('/%(?![0-9a-f]{2})/i', $suffix)) {
+            return false;
+        }
+        preg_match_all('/%([0-9a-f]{2})/i', $suffix, $escapes);
+        foreach ($escapes[1] as $hex) {
+            if (preg_match('/^[A-Za-z0-9._~-]$/D', chr(hexdec($hex)))) {
+                return false;
+            }
+        }
         $host = strtolower(rtrim(trim($url['host'] ?? '', '[]'), '.'));
         if ($host === '' || $host === 'localhost' || $host === 'localhost.localdomain' || str_ends_with($host, '.localhost') || str_ends_with($host, '.local') || $host === 'internal' || str_ends_with($host, '.internal') || $host === 'home.arpa' || str_ends_with($host, '.home.arpa')) {
             return false;
         }
         if (filter_var($host, FILTER_VALIDATE_IP)) {
-            foreach (['100.64.0.0/10', '198.18.0.0/15', '224.0.0.0/4', '64:ff9b::/96', '2002::/16'] as $network) {
+            foreach (['100.64.0.0/10', '198.18.0.0/15', '224.0.0.0/4', '64:ff9b::/96', '64:ff9b:1::/48', '2001::/32', '2002::/16', 'ff00::/8'] as $network) {
                 if ($this->inNetwork($host, $network)) {
                     return false;
                 }
