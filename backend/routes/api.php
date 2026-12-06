@@ -9,6 +9,7 @@ use App\Http\Controllers\Orchid\ObservationController;
 use App\Http\Controllers\Orchid\PhotoAnalysisController;
 use App\Http\Controllers\Orchid\PhotoController;
 use App\Http\Controllers\Orchid\PlantController;
+use App\Http\Controllers\Orchid\PushSubscriptionController;
 use App\Http\Controllers\Orchid\RepottingController;
 use App\Http\Controllers\Orchid\SiteWeatherController;
 use App\Http\Controllers\Orchid\WateringProposalController;
@@ -23,6 +24,9 @@ Route::get('/auth/me', [AuthController::class, 'me'])
     ->middleware('auth:sanctum');
 
 Route::prefix('orchid')->middleware('auth:sanctum')->group(function (): void {
+    Route::get('/push/public-key', [PushSubscriptionController::class, 'publicKey']);
+    Route::post('/push/subscriptions', [PushSubscriptionController::class, 'store']);
+    Route::delete('/push/subscriptions/{subscriptionId}', [PushSubscriptionController::class, 'destroy'])->whereNumber('subscriptionId');
     Route::get('/care-proposals', 'App\\Http\\Controllers\\Orchid\\CareProposalController');
     Route::patch('/sites/{siteId}/coordinates', [SiteWeatherController::class, 'updateCoordinates'])->whereNumber('siteId');
     Route::get('/sites/{siteId}/weather', [SiteWeatherController::class, 'show'])->whereNumber('siteId');
