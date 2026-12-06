@@ -21,6 +21,7 @@ final class RecordWatering
                 'worked_at' => $workedAt,
                 'client_uuid' => $uuid,
             ]);
+
             return ['record' => $record->refresh(), 'created' => true];
         } catch (UniqueConstraintViolationException $exception) {
             $record = WorkLog::query()->where('client_uuid', $uuid)
@@ -32,6 +33,7 @@ final class RecordWatering
             if ($record === null && ! WorkLog::query()->where('client_uuid', $uuid)->exists()) {
                 throw $exception;
             }
+
             return ['record' => $record, 'created' => false];
         }
     }

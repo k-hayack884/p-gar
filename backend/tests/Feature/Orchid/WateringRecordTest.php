@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Orchid;
 
+use App\Infrastructure\Models\Observation;
 use App\Infrastructure\Models\Plant;
 use App\Infrastructure\Models\Site;
+use App\Infrastructure\Models\User;
 use App\Infrastructure\Models\WorkLog;
 use App\Infrastructure\Models\Zone;
 use Database\Factories\UserFactory;
@@ -24,6 +26,7 @@ final class WateringRecordTest extends TestCase
         $this->actingAs($user);
         $site = Site::query()->create(['user_id' => $user->id, 'name' => 'site']);
         $zone = Zone::query()->create(['user_id' => $user->id, 'site_id' => $site->id, 'name' => 'zone', 'cultivation_type' => Zone::ORCHID_CULTIVATION_TYPE]);
+
         return Plant::query()->create(['user_id' => $user->id, 'zone_id' => $zone->id, 'name' => 'orchid', 'category' => 'phalaenopsis']);
     }
 
@@ -49,21 +52,36 @@ final class WateringRecordTest extends TestCase
 
     public function test_creation_replay_jst_boundary_and_conflicts(): void
     {
+        config(['app.debug' => false]);
         $plant = $this->plant();
         $uuid = (string) Str::uuid();
         $payload = ['worked_at' => '2026-11-24T15:00:00Z', 'client_uuid' => $uuid];
         $created = $this->postJson($this->url($plant), $payload)->assertCreated()->assertJsonPath('worked_at', '2026-11-25 00:00:00')->assertJsonPath('work_type', 'watering');
-        $this->postJson($this->url($plant), ['worked_at' => '2026-11-25T09:00:00+09:00', 'client_uuid' => $uuid])->assertConflict();
+        $conflict = $this->postJson($this->url($plant), ['worked_at' => '2026-11-25T09:00:00+09:00', 'client_uuid' => $uuid])->assertConflict();
+        self::assertSame(['message'], array_keys($conflict->json()));
         $this->postJson($this->url($plant), ['worked_at' => '2026-11-25T00:00:00+09:00', 'client_uuid' => $uuid])->assertOk()->assertExactJson($created->json());
         $other = Plant::query()->create($plant->only(['user_id', 'zone_id', 'name', 'category']));
-        $this->postJson($this->url($other), $payload)->assertConflict()->assertJsonMissing(['client_uuid' => $uuid]);
+        $conflict = $this->postJson($this->url($other), $payload)->assertConflict();
+        self::assertSame(['message'], array_keys($conflict->json()));
         WorkLog::query()->where('client_uuid', $uuid)->update(['work_type' => 'fertilizing']);
-        $this->postJson($this->url($plant), $payload)->assertConflict()->assertJsonMissing(['client_uuid' => $uuid]);
+        $conflict = $this->postJson($this->url($plant), $payload)->assertConflict();
+        self::assertSame(['message'], array_keys($conflict->json()));
         $foreign = $this->plant();
-        $this->postJson($this->url($foreign), $payload)->assertConflict()->assertJsonMissing(['client_uuid' => $uuid]);
-        $this->actingAs(\App\Infrastructure\Models\User::query()->findOrFail($plant->user_id));
+        $conflict = $this->postJson($this->url($foreign), $payload)->assertConflict();
+        self::assertSame(['message'], array_keys($conflict->json()));
+        $this->actingAs(User::query()->findOrFail($plant->user_id));
         $this->postJson($this->url($plant), ['worked_at' => '2026-11-24T14:59:59Z', 'client_uuid' => (string) Str::uuid()])->assertCreated()->assertJsonPath('worked_at', '2026-11-24 23:59:59');
         $this->assertDatabaseCount('work_logs', 2);
+    }
+
+    public function test_uppercase_uuid_replays_the_same_record(): void
+    {
+        $plant = $this->plant();
+        $payload = ['worked_at' => '2026-11-24T15:00:00Z', 'client_uuid' => 'abcdefab-cdef-4abc-8def-abcdefabcdef'];
+        $created = $this->postJson($this->url($plant), $payload)->assertCreated();
+        $payload['client_uuid'] = strtoupper($payload['client_uuid']);
+        $this->postJson($this->url($plant), $payload)->assertOk()->assertExactJson($created->json());
+        $this->assertDatabaseCount('work_logs', 1);
     }
 
     public function test_uuid_constraint_prevents_duplicate_writes(): void
@@ -80,14 +98,16 @@ final class WateringRecordTest extends TestCase
         Http::fake();
         $this->travelTo(Carbon::parse('2026-11-25 01:30:00', 'Asia/Tokyo'));
         $plant = $this->plant();
+        Zone::query()->findOrFail($plant->zone_id)->update(['exposure' => 'indoor']);
+        Observation::query()->create(['plant_id' => $plant->id, 'observed_at' => '2026-11-25 01:10:00', 'pot_dryness' => '乾いている']);
         $url = "/api/orchid/plants/{$plant->id}/watering-proposal";
-        $before = $this->getJson($url)->assertOk()->json();
+        $this->getJson($url)->assertOk();
         $beforeList = $this->getJson('/api/orchid/care-proposals')->assertOk()->json('items.0.proposals.watering');
         $this->postJson($this->url($plant), ['worked_at' => '2026-11-25T01:20:00+09:00', 'client_uuid' => (string) Str::uuid()])->assertCreated();
         $after = $this->getJson($url)->assertOk()->json();
         $afterList = $this->getJson('/api/orchid/care-proposals')->assertOk()->json('items.0.proposals.watering');
-        self::assertNotSame($before, $after);
-        self::assertNotSame($beforeList, $afterList);
+        self::assertSame('medium', $beforeList['urgency']);
+        self::assertNull($afterList['urgency']);
         unset($afterList['urgency']);
         $after['next_check_on'] ??= null;
         self::assertSame($after, $afterList);
