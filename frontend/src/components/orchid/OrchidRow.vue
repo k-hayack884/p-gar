@@ -34,7 +34,7 @@ const conflicted = ref(false)
 const busy = ref(false)
 const sections = computed(() => Object.entries(props.item.proposals) as [Kind, OrchidItem['proposals'][Kind]][])
 const candidates = (key: Kind, status?: string) => {
-  if (key === 'watering') return status === '今日水やり'
+  if (key === 'watering') return props.item.proposals.watering.action === '今日水やり'
   if (key === 'fertilizing') return status === '次の水やり時に施肥'
   if (key === 'repotting') return status === '適期'
   return status === '室内へ移動' || status === '屋外へ移動してよい'
@@ -62,7 +62,7 @@ function toJstSql(value: string) { return `${value.replace('T', ' ')}:00` }
 function payloadFor(value: Kind): WorkPayload {
   const base: WorkPayload = { worked_at: toOffsetIso(workedAt.value) }
   if (value === 'watering') return { ...base, client_uuid: uuid() }
-  if (value === 'fertilizing') return { ...base, product_key: productKey.value, ...(productKey.value === 'other' ? { product_name: productName.value.trim() } : {}), quantity: quantity.value.trim(), ...(memo.value.trim() ? { memo: memo.value.trim() } : {}), client_uuid: uuid() }
+  if (value === 'fertilizing') return { ...base, product_key: productKey.value, ...(productKey.value === 'other' ? { product_name: productName.value.trim() } : {}), quantity: quantity.value.trim(), client_uuid: uuid() }
   if (value === 'repotting') return { ...base, ...(memo.value.trim() ? { memo: memo.value.trim() } : {}), client_uuid: uuid() }
   return { zone_id: Number(destinationId.value), moved_at: toJstSql(workedAt.value) }
 }
@@ -136,7 +136,7 @@ async function moistureCheck() {
         <label v-if="kind !== 'movement'" class="block">実施日時<input v-model="workedAt" aria-label="実施日時" type="datetime-local" required :disabled="!!pending" class="block rounded border p-2"></label>
         <label v-if="kind === 'movement'" class="block">移動先<select v-model="destinationId" aria-label="移動先" required :disabled="!!pending" class="block rounded border p-2"><option disabled value="">選択してください</option><option v-for="zone in (item.proposals.movement.destination_candidates as {id:number;name:string}[])" :key="zone.id" :value="String(zone.id)">{{ zone.name }}</option></select></label>
         <label v-if="kind === 'movement'" class="block">実施日時<input v-model="workedAt" aria-label="実施日時" type="datetime-local" required :disabled="!!pending" class="block rounded border p-2"></label>
-        <label v-if="kind === 'repotting' || kind === 'fertilizing'" class="block">メモ<input v-model="memo" aria-label="メモ" maxlength="500" :disabled="!!pending" class="block rounded border p-2"></label>
+        <label v-if="kind === 'repotting'" class="block">メモ<input v-model="memo" aria-label="メモ" maxlength="500" :disabled="!!pending" class="block rounded border p-2"></label>
         <p v-if="requestError" role="alert">{{ requestError }}</p>
         <button v-if="!pending" type="submit" class="mt-3 rounded border px-4 py-2" :disabled="busy || conflicted">保存</button>
         <button type="button" class="mt-3 ml-2 rounded border px-4 py-2" :disabled="busy" @click="kind = null; pending = null">キャンセル</button>
