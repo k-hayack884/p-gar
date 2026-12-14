@@ -103,7 +103,7 @@ class PushSubscriptionApiTest extends TestCase
         return [['HTTPS://push.example.com/device'], ['https://PUSH.EXAMPLE.COM/device'], ['https://push.example.com./device'], ['https://push.example.com:443/device']];
     }
 
-    public function test_encoded_path_stays_distinct_and_response_types_are_consistent(): void
+    public function test_encoded_unreserved_path_is_rejected_and_response_types_are_consistent(): void
     {
         $this->actingAs(UserFactory::new()->create());
         $created = $this->postJson(self::URL, self::DATA)->assertCreated();
@@ -143,7 +143,30 @@ class PushSubscriptionApiTest extends TestCase
 
     public static function unsafeRewriteEndpoints(): array
     {
-        return array_map(fn ($url) => [$url], ['https://push.example.com/./device', 'https://push.example.com/a/../device', 'https://push.example.com/device?', 'https://push.example.com/%64evice', 'https://push.example.com/device?x=%7e']);
+        return array_map(fn (string $suffix) => ['https://push.example.com'.$suffix], [
+            '/./device', '/a/../device', '/device?', '/%64evice', '/device?x=%7e',
+            '/device/.', '/device/..', '/%2e', '/%2E%2E', '/device?x=%',
+            '/%2D', '/%5F', '/%41', '/%31',
+        ]);
+    }
+
+    #[DataProvider('invalidEndpointCharacters')]
+    public function test_raw_characters_outside_uri_syntax_are_rejected(string $suffix): void
+    {
+        $this->actingAs(UserFactory::new()->create())
+            ->postJson(self::URL, array_replace(self::DATA, ['endpoint' => 'https://push.example.com'.$suffix]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('endpoint');
+        $this->assertDatabaseCount('push_subscriptions', 0);
+    }
+
+    public static function invalidEndpointCharacters(): array
+    {
+        return [
+            ['/device{'], ['/device}'], ['/device|'], ['/device^'], ['/device`'],
+            ['/device\\'], ['/device['], ['/device]'], ['/device<'], ['/device>'], ['/device"'],
+            ['/device?x={'], ['/device?x=[1]'],
+        ];
     }
 
     public function test_percent_encoding_hex_case_cannot_bypass_ownership(): void
@@ -188,11 +211,13 @@ class PushSubscriptionApiTest extends TestCase
 
     public static function pushProviderEndpoints(): array
     {
-        return [['https://fcm.googleapis.com/fcm/send/example'], ['https://updates.push.services.mozilla.com/wpush/v2/example'], ['https://web.push.apple.com/example'], ['https://example.notify.windows.com/example']];
+        return [['https://push.example.com/.device'], ['https://push.example.com/.dev;x/a+b/%20?x=%2b%2f%3d'], ['https://fcm.googleapis.com/fcm/send/example'], ['https://updates.push.services.mozilla.com/wpush/v2/example'], ['https://web.push.apple.com/example'], ['https://example.notify.windows.com/example']];
     }
 
     public function test_created_at_uses_application_timezone(): void
     {
+        $originalAppTimezone = config('app.timezone');
+        $originalDefaultTimezone = date_default_timezone_get();
         config(['app.timezone' => 'Asia/Tokyo']);
         date_default_timezone_set('Asia/Tokyo');
         try {
@@ -202,7 +227,8 @@ class PushSubscriptionApiTest extends TestCase
             $this->deleteJson(self::URL.'/'.$id)->assertOk()->assertJsonPath('created_at', '2026-06-01T12:34:56+09:00');
         } finally {
             $this->travelBack();
-            date_default_timezone_set('UTC');
+            config(['app.timezone' => $originalAppTimezone]);
+            date_default_timezone_set($originalDefaultTimezone);
         }
     }
 

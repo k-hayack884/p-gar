@@ -109,7 +109,7 @@ class PushSubscriptionController extends Controller
             return false;
         }
         $suffix = $path.'?'.($url['query'] ?? '');
-        if (preg_match('/%(?![0-9a-f]{2})/i', $suffix)) {
+        if (! preg_match("#\\A(?:[A-Za-z0-9._~!\\$&'()*+,;=:@/?-]|%[0-9A-Fa-f]{2})*+\\z#", $suffix)) {
             return false;
         }
         preg_match_all('/%([0-9a-f]{2})/i', $suffix, $escapes);
