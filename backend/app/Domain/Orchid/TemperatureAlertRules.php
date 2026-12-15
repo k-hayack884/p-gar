@@ -67,11 +67,12 @@ final class TemperatureAlertRules
         $thresholds = ['cold' => $cold ?? $noThreshold];
         $usesHeatFallback = false;
         if ($category !== 'cymbidium') {
-            $heat = TemperatureAlertThresholds::HEAT[$category] ?? null;
-            $usesHeatFallback = $heat === null && $cold !== null && $category !== 'other_orchid';
-            $thresholds['heat'] = $usesHeatFallback
-                ? TemperatureAlertThresholds::HEAT_FALLBACK
-                : ($heat ?? $noThreshold);
+            $heat = TemperatureAlertThresholds::HEAT[$category] ?? $noThreshold;
+            $usesHeatFallback = $heat[1] === null && $cold !== null && $category !== 'other_orchid';
+            if ($usesHeatFallback) {
+                $heat[1] = TemperatureAlertThresholds::HEAT_FALLBACK[1];
+            }
+            $thresholds['heat'] = $heat;
         }
         foreach ($thresholds as $kind => [, $danger]) {
             if ($danger === null) {
@@ -99,6 +100,9 @@ final class TemperatureAlertRules
                     continue;
                 }
                 $fallback = $kind === 'heat' && $usesHeatFallback && $dangerous;
+                if ($fallback) {
+                    [, , $source, $confidence] = TemperatureAlertThresholds::HEAT_FALLBACK;
+                }
                 $result['candidates'][] = $identity + [
                     'kind' => $kind,
                     'level' => $dangerous ? 'danger' : 'caution',

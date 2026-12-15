@@ -39,7 +39,7 @@ final class TemperatureAlertThresholds
         'mini_cattleya' => [30, 35, 'AOS; cattleya extrapolation', 'medium'],
         'vanda' => [35, 41, 'AOS', 'medium'],
         'oncidium' => [30, 35, 'AOS', 'medium'],
-        'lycaste' => [30, 38, 'JOGA (caution); AOS general guidance (danger)', 'low'],
+        'lycaste' => [30, null, 'JOGA (caution)', 'low'],
     ];
 
     public const HEAT_FALLBACK = [null, 38, 'AOS general guidance', 'low'];

@@ -32,6 +32,8 @@ final class TemperatureAlertRulesTest extends TestCase
         self::assertSame(['caution', 'caution', 'danger'], array_column($result['candidates'], 'level'));
         $windows = $this->rules->toAlertWindows([$result])['windows'];
         self::assertCount(1, $windows);
+        self::assertNull($result['candidates'][2]['note']);
+        self::assertSame([], $result['candidates'][2]['reason_codes']);
         self::assertSame('2026-12-15T22:00:00+09:00', $windows[0]['window_start']);
     }
 
@@ -107,13 +109,21 @@ final class TemperatureAlertRulesTest extends TestCase
         self::assertSame(['no_numerical_source'], $window['reason_codes']);
     }
 
-    public function test_table_heat_threshold_of_38_has_no_fallback_note(): void
+    public function test_lycaste_uses_table_caution_and_annotated_fallback_danger(): void
     {
         $result = $this->evaluate('lycaste', [0 => 37.9, 1 => 38]);
 
         self::assertSame(['caution', 'danger'], array_column($result['candidates'], 'level'));
-        self::assertNull($result['candidates'][1]['note']);
-        self::assertSame([], $result['candidates'][1]['reason_codes']);
+        self::assertNull($result['candidates'][0]['note']);
+        self::assertSame([], $result['candidates'][0]['reason_codes']);
+        self::assertSame('数値の資料なし', $result['candidates'][1]['note']);
+        self::assertSame(['no_numerical_source'], $result['candidates'][1]['reason_codes']);
+        self::assertSame('JOGA (caution)', $result['candidates'][0]['threshold_source']);
+        self::assertSame('AOS general guidance', $result['candidates'][1]['threshold_source']);
+
+        $window = $this->rules->toAlertWindows([$result])['windows'][0];
+        self::assertSame('数値の資料なし', $window['note']);
+        self::assertSame(['no_numerical_source'], $window['reason_codes']);
     }
 
     public function test_forecast_is_fresh_at_exactly_three_hours(): void
