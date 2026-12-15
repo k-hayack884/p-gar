@@ -35,7 +35,6 @@ class DispatchPushAlertsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        require_once __DIR__.'/../Support/PushDispatchStubs.php';
         Queue::fake();
         $this->user = UserFactory::new()->create()->id;
         $this->site = DB::table('sites')->insertGetId(['user_id' => $this->user,
