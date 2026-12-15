@@ -9,7 +9,31 @@ API_PORT="${API_PORT:-8000}"
 FRONTEND_PORT="${FRONTEND_PORT:-4173}"
 STATE_DIR="${LOCAL_DEVICE_STATE_DIR:-${TMPDIR:-/tmp}/p-gar-local-device-$(id -u)-${REPO_ROOT##*/}}"
 ACTION="${1:-start}"
+WITH_SCHEDULER=false
 STARTED_SERVICES=()
+
+usage() {
+  printf 'Usage: %s [start [--with-scheduler] | stop]\n' "$0" >&2
+  exit 2
+}
+
+case "${ACTION}" in
+  start)
+    if [[ "$#" -gt 2 ]]; then
+      usage
+    fi
+    if [[ "$#" -eq 2 ]]; then
+      [[ "${2}" == '--with-scheduler' ]] || usage
+      WITH_SCHEDULER=true
+    fi
+    ;;
+  stop)
+    [[ "$#" -eq 1 ]] || usage
+    ;;
+  *)
+    usage
+    ;;
+esac
 
 umask 077
 mkdir -p "${STATE_DIR}"
@@ -106,7 +130,9 @@ case "${ACTION}" in
     trap cleanup_partial_start ERR
     start_one api "${BACKEND_DIR}" env PHP_CLI_SERVER_WORKERS=1 php artisan serve --host=127.0.0.1 --port="${API_PORT}"
     start_one queue "${BACKEND_DIR}" php artisan queue:work
-    start_one scheduler "${BACKEND_DIR}" php artisan schedule:work
+    if [[ "${WITH_SCHEDULER}" == true ]]; then
+      start_one scheduler "${BACKEND_DIR}" php artisan schedule:work
+    fi
     start_one frontend "${FRONTEND_DIR}" ./node_modules/.bin/vite preview --host 127.0.0.1 --port "${FRONTEND_PORT}"
     trap - ERR
     ;;
@@ -117,9 +143,5 @@ case "${ACTION}" in
     stop_one queue || stop_status=1
     stop_one api || stop_status=1
     exit "${stop_status}"
-    ;;
-  *)
-    printf 'Usage: %s {start|stop}\n' "$0" >&2
-    exit 2
     ;;
 esac

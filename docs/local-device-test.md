@@ -43,10 +43,11 @@ cp backend/.env.example backend/.env
 chmod 600 backend/.env
 ```
 
-`backend/.env` で少なくとも次を設定します。
+`backend/.env` で少なくとも次を設定します。`orchid:seed-push-demo` は `APP_ENV=local` のときだけ動くため、ローカル確認では `APP_ENV=local` にします。この実機確認では Gemini を使わないため、`ORCHID_*_GEMINI_API_KEY` は設定しません。
 
 ```dotenv
 APP_URL=https://<mac名>.<tailnet>.ts.net
+APP_ENV=local
 SANCTUM_STATEFUL_DOMAINS=<mac名>.<tailnet>.ts.net
 TRUSTED_PROXIES=127.0.0.1
 ```
@@ -64,11 +65,18 @@ cd backend
 touch database/database.sqlite
 php artisan key:generate
 php artisan migrate
-php artisan orchid:seed-push-demo --email=<通知先アカウント> --password=<ローカル用パスワード>
 cd ..
 ```
 
-`orchid:seed-push-demo` は別担当が追加する前提です。ここではコマンド名と `--email`、`--password`、`--clean` のみを使います。終了時にデモデータを消す場合は、同コマンドの `--clean` を指定します。実際のパスワードをコマンド履歴や共有ログへ残さないでください。
+`orchid:seed-push-demo` は `--email`、`--password`、`--hold-ai`、`--clean` を受け付けます。`--email` の既定値は `demo@example.test` です。新規アカウントを作る場合だけ `--password` を指定します。新規作成時に `--password` を省略すると乱数パスワードが一度だけ表示されるので、安全な場所に控えてください。既存アカウントのパスワードは変更されません。アカウントを用意して iPhone でログインするため、サーバー起動前に一度 seed します。
+
+```sh
+cd backend
+php artisan orchid:seed-push-demo --email=<通知先アカウント> --hold-ai
+cd ..
+```
+
+実機確認では Gemini の API キーを設定しません。デモデータを消すときは、同じメールアドレスを指定して `php artisan orchid:seed-push-demo --email=<通知先アカウント> --clean` を実行します。
 
 ## ビルドと起動
 
@@ -80,7 +88,7 @@ VITE_API_BASE_URL= npm run build
 cd ..
 ```
 
-次に補助スクリプトで API、キューワーカー、scheduler、build 済みフロントエンドを起動します。API とフロントエンドはデフォルトで loopback のみで待ち受けます。
+次に補助スクリプトで API、キューワーカー、build 済みフロントエンドを起動します。scheduler は既定では起動しません。API とフロントエンドはデフォルトで loopback のみで待ち受けます。
 
 ```sh
 scripts/local-device/start.sh start
@@ -116,13 +124,28 @@ cd backend
 php artisan orchid:test-push <購読ID>
 ```
 
-即時テストの後、本来のスケジュール配信の鎖を確認します。
+### 段階1: デモ予報を使った即時確認
+
+誤ったデモ予報が実予報で上書きされないよう、この確認では `--with-scheduler` を付けません。iPhone の購読後、同じアカウントで seed し直し、その直後に手動 dispatch を1回実行します。すぐ通知を確認する場合は 07:00–21:59 JST に行ってください。夜間は `deliver_after` が翌朝 07:00 になることがあります。その場合は scheduler を起動せず、指定時刻以降に手動 dispatch を実行します。
 
 ```sh
+cd backend
+php artisan orchid:seed-push-demo --email=<通知先アカウント> --hold-ai
 php artisan orchid:dispatch-push-alerts
+cd ..
 ```
 
-自動実行も確認する場合は `php artisan queue:work` と `php artisan schedule:work` を起動します。ローカル確認中だけ、手動の `orchid:dispatch-push-alerts` で一度実行する方法もあります。
+確認時は `push_alert_windows` に `kind=cold` の危険窓ができ、対応する `push_deliveries` の行が `sent` になることと、iPhone に通知が届くことを見ます。`start.sh start` がキューワーカーを起動済みです。固定文の即時テストはこのデモ予報の確認とは別に使えます。
+
+### 段階2（任意）: 実予報で通常運転を確認
+
+実際の天気予報を使う場合だけ scheduler を追加します。scheduler が `orchid:fetch-site-weather` を実行するとデモの偽予報は実予報に上書きされます。実予報に寒波がなければ、デモ由来の寒波窓が出ないのが正常です。
+
+```sh
+scripts/local-device/start.sh start --with-scheduler
+```
+
+`start.sh stop` は scheduler を付けて起動した場合も含め、PID ファイルに記録された各サービスを停止します。
 
 ## トラブルシューティング
 
@@ -134,6 +157,6 @@ php artisan orchid:dispatch-push-alerts
 
 ## 後片付け
 
-1. デモデータを消す場合は `php artisan orchid:seed-push-demo --clean` を実行します。
+1. デモデータを消す場合は、seed 時と同じメールアドレスを指定して `php artisan orchid:seed-push-demo --email=<通知先アカウント> --clean` を実行します。
 2. `scripts/local-device/start.sh stop` でローカルの API、worker、scheduler、preview を停止します。
 3. Tailscale Serve は利用したバージョンの `tailscale serve --help` に記載された停止方法で停止します。停止の正確な構文は本書の作成環境では確認できていません。
