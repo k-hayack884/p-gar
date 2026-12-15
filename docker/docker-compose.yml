@@ -36,6 +36,52 @@ services:
     networks:
       - p-gar
 
+  queue-worker:
+    build:
+      context: ..
+      dockerfile: docker/php/Dockerfile
+    working_dir: /var/www/html
+    command: php artisan queue:work database --sleep=3 --tries=100 --timeout=60
+    restart: unless-stopped
+    volumes:
+      - ../backend:/var/www/html
+    environment:
+      APP_ENV: local
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-p_gar}
+      DB_USERNAME: ${DB_USERNAME:-p_gar}
+      DB_PASSWORD: ${DB_PASSWORD:-p_gar_dev}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - p-gar
+
+  scheduler:
+    build:
+      context: ..
+      dockerfile: docker/php/Dockerfile
+    working_dir: /var/www/html
+    command: php artisan schedule:work
+    restart: unless-stopped
+    volumes:
+      - ../backend:/var/www/html
+    environment:
+      APP_ENV: local
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-p_gar}
+      DB_USERNAME: ${DB_USERNAME:-p_gar}
+      DB_PASSWORD: ${DB_PASSWORD:-p_gar_dev}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - p-gar
+
   mysql:
     image: mysql:8.4.11
     ports:
