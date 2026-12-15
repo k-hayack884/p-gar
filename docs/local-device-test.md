@@ -36,15 +36,35 @@ tailscale serve --help
 
 ## サーバーと環境の準備
 
-以下はリポジトリのルートから実行します。既存の `backend/.env` がある場合は上書きせず、そのファイルを保全して設定を確認します。存在しない場合だけ雛形から作成します。`backend/.env.example` は編集しません。
+以下はリポジトリのルートから実行します。既存の `backend/.env` がある場合は、最初にタイムスタンプ付きの `backend/.env.bak-local-device.*` へ属性を保ってコピーします。この手順では `DB_CONNECTION`、`DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME`、`DB_PASSWORD` と、後で明示する `APP_URL` などの必要な行だけを書き換えます。他の行と既存の秘密は変更しません。ファイルがない場合だけ雛形から作成します。`backend/.env.example` は編集しません。
 
 ```sh
-if [ -e backend/.env ]; then
-  printf '%s\n' 'backend/.env already exists; preserve it and review its settings.' >&2
-  exit 1
-fi
-cp backend/.env.example backend/.env
-chmod 600 backend/.env
+prepare_local_device_env() {
+  if [ -e backend/.env ]; then
+    backup="backend/.env.bak-local-device.$(date +%Y%m%d%H%M%S)"
+    suffix=1
+    while [ -e "$backup" ] && [ "$suffix" -le 99 ]; do
+      backup="backend/.env.bak-local-device.$(date +%Y%m%d%H%M%S).$suffix"
+      suffix=$((suffix + 1))
+    done
+    if [ -e "$backup" ]; then
+      printf '%s\n' 'Could not choose a unique backup path; stop setup before changing backend/.env.' >&2
+      return 1
+    fi
+    if ! cp -p backend/.env "$backup"; then
+      printf '%s\n' 'Could not back up backend/.env; stop setup before changing it.' >&2
+      return 1
+    fi
+    printf 'Using existing backend/.env; backup created at %s. Only the listed local-device settings will be updated.\n' "$backup"
+  else
+    if ! cp backend/.env.example backend/.env || ! chmod 600 backend/.env; then
+      printf '%s\n' 'Could not create backend/.env; stop setup.' >&2
+      return 1
+    fi
+    printf '%s\n' 'Created backend/.env from backend/.env.example.'
+  fi
+}
+prepare_local_device_env || printf '%s\n' 'Setup is paused; resolve the message above before continuing.' >&2
 ```
 
 この手順では Docker の MySQL 8.4 を既定の DB とします。SQLite は購読が失効したときの処理が止まるため非推奨です。root パスワードをコマンドやシェル履歴へ書かず、ランダム生成した値を環境変数で Docker に渡します。公開ポートは空いている loopback のポートを Docker に割り当てさせます。
@@ -60,6 +80,20 @@ docker run --detach --name "$MYSQL_CONTAINER" \
   mysql:8.4
 MYSQL_PORT="$(docker port "$MYSQL_CONTAINER" 3306/tcp | sed 's/.*://')"
 export MYSQL_PORT
+
+wait_for_mysql() {
+  local attempt
+  for ((attempt = 1; attempt <= 60; attempt++)); do
+    if docker exec "$MYSQL_CONTAINER" mysqladmin ping --silent >/dev/null 2>&1; then
+      printf 'MySQL is ready (attempt %s).\n' "$attempt"
+      return 0
+    fi
+    sleep 1
+  done
+  printf '%s\n' 'MySQL did not become ready within 60 seconds; stop setup before running migrations.' >&2
+  return 1
+}
+wait_for_mysql || printf '%s\n' 'Setup is paused; resolve the message above before continuing.' >&2
 ```
 
 次の処理で接続項目を `backend/.env` に設定します。パスワードは Python プロセスの環境変数から読み込み、画面に出しません。MySQL の起動を待ってからマイグレーションします。確認が終わったら `docker stop "$MYSQL_CONTAINER"` で停止します。
@@ -134,7 +168,7 @@ VITE_API_BASE_URL= npm run build
 cd ..
 ```
 
-次に補助スクリプトで API、キューワーカー、build 済みフロントエンドを起動します。起動前にポート 8000 と 4173 が空いていることを確認し、API は 8000 に固定します。使用中のポートがあれば起動せず停止してください。scheduler は既定では起動しません。
+次に補助スクリプトで API、キューワーカー、build 済みフロントエンドを起動します。API と preview を新規起動するときだけ、それぞれのポートが空いていることを確認します。PID ファイルとプロセスが一致する自分のサービスは起動済みとして扱うため、段階1のサービスを動かしたまま段階2を実行できます。他の listener がポートを使用中なら起動を止めます。API は 8000 に固定し、scheduler は既定では起動しません。
 
 ```sh
 scripts/local-device/start.sh start
@@ -192,9 +226,13 @@ cd ..
 scripts/local-device/start.sh start --with-scheduler
 ```
 
+段階1のサービスを止めずに実行すると、起動済みサービスを維持したまま scheduler が追加されます。先に `start.sh stop` してから同じコマンドを実行しても構いません。
+
 `start.sh stop` は scheduler を付けて起動した場合も含め、PID ファイルに記録された各サービスを停止します。
 
 ## トラブルシューティング
+
+`scripts/local-device/test-contract.sh` は設定と手順の文字列を確認し、`start.sh` の PID・ポート判定と `check.sh` の HTTP 判定を stub で確認する契約チェックです。実サービスの起動までは検証しないため、起動確認はこの手順の手動確認で行います。
 
 - **購読が作られない**: Safari のタブではなくホーム画面のアイコンから開いたか、iOS 16.4 以上か、HTTPS 証明書が信頼されているかを確認します。通知権限も確認してください。
 - **通知が届かない**: `WEB_PUSH_PUBLIC_KEY`、`WEB_PUSH_PRIVATE_KEY`、`WEB_PUSH_SUBJECT` が `backend/.env` に設定されているか、キューワーカーが動作しているかを確認します。Mac から Apple の push サービスへ外向き TCP 443 で接続できる必要があります。

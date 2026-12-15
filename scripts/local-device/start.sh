@@ -49,7 +49,7 @@ assert_port_available() {
     return 1
   fi
   if lsof -nP -iTCP:"${port}" -sTCP:LISTEN >/dev/null 2>&1; then
-    printf 'Port %s is already in use; stop the existing listener before starting.\n' "${port}" >&2
+    printf 'Port %s is already in use by an unrecognized listener.\n' "${port}" >&2
     return 1
   fi
 }
@@ -102,6 +102,11 @@ start_one() {
     fi
   fi
 
+  case "${name}" in
+    api) assert_port_available "${API_PORT}" ;;
+    frontend) assert_port_available "${FRONTEND_PORT}" ;;
+  esac
+
   : >> "$(log_file "${name}")"
   chmod 600 "$(log_file "${name}")"
   pid="$(
@@ -139,8 +144,6 @@ case "${ACTION}" in
     [[ -f "${BACKEND_DIR}/.env" ]] || { printf '%s\n' 'backend/.env is missing.' >&2; exit 1; }
     [[ -f "${FRONTEND_DIR}/dist/index.html" ]] || { printf '%s\n' 'frontend/dist is missing; build the frontend first.' >&2; exit 1; }
     [[ -x "${FRONTEND_DIR}/node_modules/.bin/vite" ]] || { printf '%s\n' 'frontend dependencies are missing.' >&2; exit 1; }
-    assert_port_available "${API_PORT}"
-    assert_port_available "${FRONTEND_PORT}"
     trap cleanup_partial_start ERR
     start_one api "${BACKEND_DIR}" env PHP_CLI_SERVER_WORKERS=1 php artisan serve --host=127.0.0.1 --port="${API_PORT}" --tries=1
     start_one queue "${BACKEND_DIR}" php artisan queue:work
