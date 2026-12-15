@@ -44,12 +44,19 @@ final class SeedPushDemoCommand extends Command
             return self::SUCCESS;
         }
 
+        $requestedPassword = $this->option('password');
+        if ($requestedPassword === '') {
+            $this->error('The password must not be empty.');
+
+            return self::FAILURE;
+        }
+
         $now = CarbonImmutable::now(JapanTime::TIMEZONE);
-        [$user, $site, $zone, $plant, $generatedPassword] = DB::transaction(function () use ($email, $now): array {
+        [$user, $site, $zone, $plant, $generatedPassword] = DB::transaction(function () use ($email, $now, $requestedPassword): array {
             $user = User::query()->where('email', $email)->lockForUpdate()->first();
             $generatedPassword = null;
             if ($user === null) {
-                $password = $this->option('password') ?? ($generatedPassword = Str::random(32));
+                $password = $requestedPassword ?? ($generatedPassword = Str::random(32));
                 $user = User::query()->create(['email' => $email, 'name' => self::MARKER, 'password' => bcrypt($password)]);
             }
 
@@ -58,11 +65,11 @@ final class SeedPushDemoCommand extends Command
                 ['name' => 'Orchid Push Demo', 'latitude' => 35.681236, 'longitude' => 139.767125],
             );
             $zone = Zone::query()->firstOrCreate(
-                ['site_id' => $site->id, 'user_id' => $user->id, 'memo' => self::MARKER],
+                ['site_id' => $site->getKey(), 'user_id' => $user->id, 'memo' => self::MARKER],
                 ['name' => 'Demo outdoor shade', 'cultivation_type' => Zone::ORCHID_CULTIVATION_TYPE, 'exposure' => 'outdoor_shade'],
             );
             $plant = Plant::withTrashed()->updateOrCreate(
-                ['zone_id' => $zone->id, 'user_id' => $user->id, 'memo' => self::MARKER],
+                ['zone_id' => $zone->getKey(), 'user_id' => $user->id, 'memo' => self::MARKER],
                 ['name' => 'Demo cattleya', 'category' => 'cattleya', 'deleted_at' => null],
             );
 
@@ -73,7 +80,7 @@ final class SeedPushDemoCommand extends Command
                     'temperature_2m' => $offset >= 15 && $offset <= 18 ? 5 : 21,
                 ];
             }
-            DB::table('site_weather_forecasts')->updateOrInsert(['site_id' => $site->id], [
+            DB::table('site_weather_forecasts')->updateOrInsert(['site_id' => $site->getKey()], [
                 'hourly' => json_encode($hourly, JSON_THROW_ON_ERROR),
                 'last_success_at' => $now->format('Y-m-d H:i:s.u'),
                 'last_failure_at' => null,
@@ -85,17 +92,21 @@ final class SeedPushDemoCommand extends Command
         if ($generatedPassword !== null) {
             $this->line('Generated password: '.$generatedPassword);
         }
-        $this->line("user_id={$user->id} site_id={$site->id} zone_id={$zone->id} plant_id={$plant->id}");
+        $this->line("user_id={$user->id} site_id={$site->getKey()} zone_id={$zone->getKey()} plant_id={$plant->id}");
         if ($this->option('hold-ai')) {
             $evaluator = new AlertEvaluator(app(TemperatureAlertRules::class), new GeminiAlertDecisionClient(null, null, null));
             $result = $evaluator->windowsFor(new UserId($user->id), $now);
-            $coldWindows = array_filter($result['windows'], fn (array $window): bool => $window['site_id'] === $site->id && $window['kind'] === 'cold');
+            $coldWindows = array_filter($result['windows'], fn (array $window): bool => $window['site_id'] === $site->getKey() && $window['kind'] === 'cold');
             if (count($coldWindows) !== 1) {
                 $this->error('Expected one cold demo window.');
 
                 return self::FAILURE;
             }
-            $this->info('Verified one cold demo window with AI on hold.');
+            if ($now->hour >= 22 || $now->hour < 7) {
+                $this->warn('夜間（22:00〜07:00）のため通知は保留される。07:00 以降にもう一度 seed してから dispatch すること');
+            } else {
+                $this->info('Verified one cold demo window with AI on hold.');
+            }
         }
 
         return self::SUCCESS;
@@ -127,7 +138,7 @@ final class SeedPushDemoCommand extends Command
     private function deleteIfUnreferenced(string $table, int $id): void
     {
         // Avoid cascades into rows created independently of this command.
-        foreach (Schema::getTableListing(null, false) as $dependentTable) {
+        foreach (Schema::getTableListing() as $dependentTable) {
             foreach (Schema::getForeignKeys($dependentTable) as $foreignKey) {
                 if ($foreignKey['foreign_table'] === $table && $foreignKey['foreign_columns'] === ['id']
                     && DB::table($dependentTable)->where($foreignKey['columns'][0], $id)->exists()) {
