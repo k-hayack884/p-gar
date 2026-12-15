@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('orchid:fetch-site-weather')->hourly()->withoutOverlapping(55);
+Schedule::command('orchid:dispatch-push-alerts')->hourlyAt(10)->withoutOverlapping(50);
