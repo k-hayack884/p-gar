@@ -31,7 +31,20 @@ function buildNotification(payload) {
 }
 
 self.addEventListener('install', () => self.skipWaiting())
-self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
+// 以前の workbox が作った precache だけを消す。それ以外のキャッシュ名には触れない。
+const OLD_PRECACHE = /^(workbox-precache|precache-)/
+
+async function removeOldPrecache() {
+  try {
+    if (!self.caches) return
+    const names = await self.caches.keys()
+    await Promise.all(names.filter((name) => OLD_PRECACHE.test(name)).map((name) => self.caches.delete(name)))
+  } catch {
+    // 掃除に失敗しても有効化は止めない
+  }
+}
+
+self.addEventListener('activate', (event) => event.waitUntil(removeOldPrecache().then(() => self.clients.claim())))
 
 self.addEventListener('push', (event) => {
   const { title, options } = buildNotification(readPayload(event))

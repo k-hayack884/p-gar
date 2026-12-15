@@ -1,5 +1,5 @@
-import axios from 'axios'
 import type { InjectionKey } from 'vue'
+import { createApiClient } from '@/api/client'
 import type { OrchidResponse } from '@/types/orchid'
 
 export type WorkPayload = Record<string, string | number>
@@ -12,7 +12,7 @@ export interface OrchidAdapter {
   recordMoistureCheck(plantId: number, payload: WorkPayload): Promise<unknown>
 }
 export const orchidAdapterKey: InjectionKey<OrchidAdapter> = Symbol('orchidAdapter')
-const client = axios.create({ baseURL: 'http://localhost', withCredentials: true })
+const client = createApiClient()
 export const orchidAdapter: OrchidAdapter = {
   async getCareProposals() {
     const { data } = await client.get<OrchidResponse>('/api/orchid/care-proposals')
