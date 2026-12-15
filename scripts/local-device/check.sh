@@ -17,6 +17,7 @@ if [[ -n "${LOCAL_DEVICE_EMAIL:-}" && -z "${LOCAL_DEVICE_PASSWORD:-}" ]] ||
   exit 2
 fi
 export BASE_URL
+COOKIE_JAR=''
 
 check_http_status() {
   local path="$1" status="$2" expected="$3"
@@ -28,23 +29,19 @@ check_http_status() {
   return 1
 }
 
-health_status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "${BASE_URL}/up")" || {
-  printf '%s\n' 'FAIL /up (request failed)'
+health_status="$(curl --silent --show-error --header 'Accept: application/json' --output /dev/null --write-out '%{http_code}' "${BASE_URL}/api/auth/me")" || {
+  printf '%s\n' 'FAIL /api/auth/me (request failed)'
   exit 1
 }
-check_http_status /up "${health_status}" 200
+check_http_status /api/auth/me "${health_status}" 401
 
 public_key_status="$(curl --silent --show-error --header 'Accept: application/json' --output /dev/null --write-out '%{http_code}' "${BASE_URL}/api/orchid/push/public-key")" || {
   printf '%s\n' 'FAIL /api/orchid/push/public-key (request failed)'
   exit 1
 }
 
-if [[ "${public_key_status}" == 200 ]]; then
-  printf '%s\n' 'PASS /api/orchid/push/public-key (HTTP 200)'
-  exit 0
-fi
 if [[ "${public_key_status}" != 401 ]]; then
-  check_http_status /api/orchid/push/public-key "${public_key_status}" 200
+  printf 'FAIL /api/orchid/push/public-key (HTTP %s; expected unauthenticated HTTP 401)\n' "${public_key_status}"
   exit 1
 fi
 printf '%s\n' 'PASS /api/orchid/push/public-key (HTTP 401; authenticated route is reachable)'
@@ -55,6 +52,12 @@ fi
 
 umask 077
 COOKIE_JAR="$(mktemp "${TMPDIR:-/tmp}/p-gar-local-device-cookie.XXXXXX")"
+cleanup_cookie_jar() {
+  if [[ -n "${COOKIE_JAR}" && -f "${COOKIE_JAR}" ]]; then
+    : > "${COOKIE_JAR}"
+  fi
+}
+trap cleanup_cookie_jar EXIT
 
 csrf_status="$(curl --silent --show-error --cookie-jar "${COOKIE_JAR}" --cookie "${COOKIE_JAR}" --output /dev/null --write-out '%{http_code}' "${BASE_URL}/sanctum/csrf-cookie")" || {
   printf '%s\n' 'FAIL /sanctum/csrf-cookie (request failed)' >&2
