@@ -97,6 +97,39 @@ final class AlertEvaluatorTest extends TestCase
         ], $result['held']);
     }
 
+    public function test_missing_temperature_holds_without_emitting_a_window(): void
+    {
+        $site = $this->site($this->user);
+        $zone = $this->place($site, 'cattleya', 'outdoor_shade');
+        $this->forecast($site, ['2026-12-15T00:00' => null]);
+
+        $result = $this->app->make(AlertEvaluator::class)->windowsFor($this->user, $this->now);
+
+        $this->assertSame([], $result['windows']);
+        $this->assertSame([
+            ['site_id' => $site->getKey(), 'placement_id' => $zone->getKey(), 'reason_codes' => ['hours_missing']],
+        ], $result['held']);
+    }
+
+    #[DataProvider('foreignOwnershipTables')]
+    public function test_excludes_placements_with_inconsistent_ownership(string $table): void
+    {
+        $site = $this->site($this->user);
+        $this->place($site, 'cattleya', 'outdoor_shade');
+        $this->forecast($site, ['2026-12-15T00:00' => 0]);
+        DB::table($table)->where('user_id', $this->user->value)
+            ->update(['user_id' => UserFactory::new()->create()->getKey()]);
+
+        $result = $this->app->make(AlertEvaluator::class)->windowsFor($this->user, $this->now);
+
+        $this->assertSame(['windows' => [], 'held' => []], $result);
+    }
+
+    public static function foreignOwnershipTables(): array
+    {
+        return [['zones'], ['plants']];
+    }
+
     #[DataProvider('aiOutcomes')]
     public function test_danger_window_fallback(string $outcome): void
     {
@@ -156,7 +189,7 @@ final class AlertEvaluatorTest extends TestCase
     {
         $hourly = [];
         foreach ($temperatures as $time => $temperature) {
-            $hourly[] = ['time' => $time, 'temperature_2m' => $temperature];
+            $hourly[] = $temperature === null ? ['time' => $time] : ['time' => $time, 'temperature_2m' => $temperature];
         }
         DB::table('site_weather_forecasts')->insert([
             'site_id' => $site->getKey(), 'last_success_at' => $success,
