@@ -91,6 +91,7 @@ final class DispatchAlertWindow
     private function enqueue(UserId $user, int $id, CarbonImmutable $now): void
     {
         $subscriptions = DB::table('push_subscriptions')->where('user_id', $user->value)
+            ->where('active', true)
             ->whereNull('deactivated_at')->orderBy('id')->sharedLock()->pluck('id');
         if ($subscriptions->isEmpty()) {
             return;

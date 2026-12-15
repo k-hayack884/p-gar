@@ -8,6 +8,7 @@ use App\Domain\ValueObjects\UserId;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 final class DispatchPushAlertsCommand extends Command
 {
@@ -19,16 +20,22 @@ final class DispatchPushAlertsCommand extends Command
     {
         $evaluator = app(AlertEvaluator::class);
         $now = CarbonImmutable::now('Asia/Tokyo');
+        $failed = false;
         foreach (DB::table('users')->select('id')->lazyById() as $row) {
-            $user = new UserId($row->id);
-            // A stored pending window alone is not fresh evidence of danger.
-            foreach ($evaluator->windowsFor($user, $now)['windows'] as $window) {
-                if ($window['level'] === 'danger') {
-                    $dispatch->execute($user, $window, $now);
+            try {
+                $user = new UserId($row->id);
+                // A stored pending window alone is not fresh evidence of danger.
+                foreach ($evaluator->windowsFor($user, $now)['windows'] as $window) {
+                    if ($window['level'] === 'danger') {
+                        $dispatch->execute($user, $window, $now);
+                    }
                 }
+            } catch (Throwable $exception) {
+                report($exception);
+                $failed = true;
             }
         }
 
-        return self::SUCCESS;
+        return $failed ? self::FAILURE : self::SUCCESS;
     }
 }

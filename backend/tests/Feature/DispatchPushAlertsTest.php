@@ -4,13 +4,18 @@ namespace Tests\Feature;
 
 use App\Application\UseCases\Orchid\AlertEvaluator;
 use App\Domain\ValueObjects\UserId;
+use App\Infrastructure\Models\User;
 use App\Jobs\SendPushNotification;
 use Carbon\CarbonImmutable;
+use Carbon\Exceptions\InvalidFormatException;
 use Database\Factories\UserFactory;
+use Illuminate\Console\Command;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schedule;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -102,6 +107,80 @@ class DispatchPushAlertsTest extends TestCase
             $this->assertSame('2026-12-15 15:30:00', $row->next_attempt_at);
             Queue::assertPushed(SendPushNotification::class, fn ($job) => $job->deliveryId === $row->id && $job->afterCommit === true);
         }
+    }
+
+    public function test_api_unsubscribe_leaves_window_pending_until_resubscription(): void
+    {
+        $this->actingAs(User::findOrFail($this->user));
+        $url = '/api/orchid/push/subscriptions';
+        $data = ['endpoint' => 'https://push.example.com/device', 'keys' => ['p256dh' => 'test-key', 'auth' => 'test-auth']];
+        $id = $this->postJson($url, $data)->assertCreated()->json('id');
+        $this->deleteJson("$url/$id")->assertOk()->assertJsonPath('active', false);
+
+        $window = $this->window('15 12:00');
+        $this->tick('15 10:00', $window);
+        $this->assertDatabaseCount('push_deliveries', 0);
+        $pending = DB::table('push_alert_windows')->sole();
+        $this->assertNull($pending->notified_at);
+        Queue::assertNothingPushed();
+
+        $newId = $this->postJson($url, $data)->assertCreated()->json('id');
+        $this->tick('15 11:00', $window);
+        $this->assertDatabaseCount('push_deliveries', 1);
+        $this->assertDatabaseHas('push_deliveries', ['alert_window_id' => $pending->id, 'push_subscription_id' => $newId]);
+        Queue::assertPushed(SendPushNotification::class, 1);
+    }
+
+    public function test_invalid_forecast_reports_failure_but_dispatches_for_next_user(): void
+    {
+        Exceptions::fake();
+        $next = UserFactory::new()->create()->id;
+        $site = DB::table('sites')->insertGetId(['user_id' => $next, 'name' => 'second']);
+        $subscription = $this->subscription(false, $next);
+        $this->travelTo(CarbonImmutable::parse('2026-12-15 10:00', 'Asia/Tokyo'));
+        $mock = Mockery::mock();
+        $mock->shouldReceive('windowsFor')->andReturnUsing(function (UserId $user) use ($site) {
+            if ($user->value === $this->user) {
+                CarbonImmutable::parse('not-a-time');
+            }
+
+            return ['windows' => [['site_id' => $site] + $this->window('15 12:00')]];
+        });
+        $this->app->instance(AlertEvaluator::class, $mock);
+
+        $this->artisan('orchid:dispatch-push-alerts')->assertExitCode(Command::FAILURE);
+        Exceptions::assertReported(InvalidFormatException::class);
+        $this->assertDatabaseHas('push_deliveries', ['push_subscription_id' => $subscription]);
+        Queue::assertPushed(SendPushNotification::class, 1);
+    }
+
+    public function test_due_on_uses_tokyo_date_at_half_past_midnight(): void
+    {
+        $this->tick('15 20:00', $this->window('16 00:30'));
+        $this->assertDatabaseHas('push_alert_windows', ['due_on' => '2026-12-16']);
+    }
+
+    public function test_dispatch_schedule_runs_at_minute_ten_with_fifty_minute_lock(): void
+    {
+        $event = collect(Schedule::events())->sole(fn ($event) => str_contains((string) $event->command, 'orchid:dispatch-push-alerts'));
+        $this->assertSame('10 * * * *', $event->expression);
+        $this->assertTrue($event->withoutOverlapping);
+        $this->assertSame(50, $event->expiresAt);
+    }
+
+    public function test_bridge_keeps_notified_window_and_removes_pending_window(): void
+    {
+        $this->subscription();
+        $this->tick('15 22:00', $this->window('16 02:00', '16 03:00'), $this->window('16 08:00'));
+        $sent = DB::table('push_alert_windows')->whereNotNull('notified_at')->sole();
+        $this->assertDatabaseCount('push_alert_windows', 2);
+
+        $this->tick('15 23:00', $this->window('16 05:00', '16 06:00'));
+        $this->assertDatabaseCount('push_alert_windows', 1);
+        $this->assertDatabaseHas('push_alert_windows', ['id' => $sent->id, 'notified_at' => $sent->notified_at,
+            'window_start' => '2026-12-16 02:00:00', 'window_end' => '2026-12-16 12:00:00']);
+        $this->assertDatabaseHas('push_deliveries', ['alert_window_id' => $sent->id]);
+        Queue::assertPushed(SendPushNotification::class, 1);
     }
 
     public static function times(): array
