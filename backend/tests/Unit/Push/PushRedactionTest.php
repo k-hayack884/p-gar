@@ -10,6 +10,7 @@ use GuzzleHttp\Psr7\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use LogicException;
+use Minishlink\WebPush\VAPID;
 use Monolog\Formatter\JsonFormatter;
 use Monolog\Formatter\LineFormatter;
 use Monolog\Handler\StreamHandler;
@@ -195,9 +196,9 @@ class PushRedactionTest extends TestCase
     {
         $http = new RecordingHttpClient;
         $http->queue(new Response(201));
-        $keys = \Minishlink\WebPush\VAPID::createVapidKeys();
+        $keys = VAPID::createVapidKeys();
         $sender = new WebPushSender($http, $keys['publicKey'], $keys['privateKey'], 'mailto:ops@example.test');
-        $recipient = new PushRecipient(self::ENDPOINT, \Minishlink\WebPush\VAPID::createVapidKeys()['publicKey'], rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '='));
+        $recipient = new PushRecipient(self::ENDPOINT, VAPID::createVapidKeys()['publicKey'], rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '='));
 
         $this->assertSame('sent:201', (string) $sender->send($recipient, $this->message()));
         $this->assertSame(self::ENDPOINT, $recipient->endpoint);
