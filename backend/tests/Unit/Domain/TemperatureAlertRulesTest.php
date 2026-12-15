@@ -30,7 +30,7 @@ final class TemperatureAlertRulesTest extends TestCase
     {
         $result = $this->evaluate('phalaenopsis', [0 => 32, 1 => 34.9, 2 => 35]);
         self::assertSame(['caution', 'caution', 'danger'], array_column($result['candidates'], 'level'));
-        $windows = $this->rules->to_alert_windows([$result])['windows'];
+        $windows = $this->rules->toAlertWindows([$result])['windows'];
         self::assertCount(1, $windows);
         self::assertSame('2026-12-15T22:00:00+09:00', $windows[0]['window_start']);
     }
@@ -48,7 +48,7 @@ final class TemperatureAlertRulesTest extends TestCase
     {
         $first = $this->evaluate('cattleya', [3 => 8], placementId: 1);
         $second = $this->evaluate('cattleya', [7 => 8, 12 => 8], placementId: 2);
-        $windows = $this->rules->to_alert_windows([$second, $first])['windows'];
+        $windows = $this->rules->toAlertWindows([$second, $first])['windows'];
 
         self::assertCount(2, $windows);
         self::assertSame('2026-12-15', $windows[0]['due_on']);
@@ -65,7 +65,7 @@ final class TemperatureAlertRulesTest extends TestCase
         $first = $this->evaluate('cattleya', [0 => 8, 4 => 8, 5 => 8]);
         $overlap = $this->evaluate('cattleya', [4 => 8, 5 => 40], placementId: 2);
         $otherSite = $this->evaluate('cattleya', [5 => 8], siteId: 2);
-        $windows = $this->rules->to_alert_windows([$first, $overlap, $otherSite])['windows'];
+        $windows = $this->rules->toAlertWindows([$first, $overlap, $otherSite])['windows'];
 
         self::assertCount(3, $windows);
         self::assertSame(['cold', 'heat', 'cold'], array_column($windows, 'kind'));
@@ -85,13 +85,35 @@ final class TemperatureAlertRulesTest extends TestCase
         self::assertSame('2026-12-15T20:00:00+09:00', $result['candidates'][0]['window_start']);
     }
 
-    public function test_heat_fallback_includes_the_source_note_in_the_window(): void
+    public function test_partial_sun_produces_cold_and_heat_danger_candidates(): void
     {
-        $result = $this->evaluate('lycaste', [0 => 37.9, 1 => 38]);
-        self::assertSame(['caution', 'danger'], array_column($result['candidates'], 'level'));
-        $window = $this->rules->to_alert_windows([$result])['windows'][0];
+        $result = $this->evaluate('cattleya', [3 => 8, 4 => 35], outdoor: 'outdoor_part_sun');
+
+        self::assertSame(['cold', 'heat'], array_column($result['candidates'], 'kind'));
+        self::assertSame(['danger', 'danger'], array_column($result['candidates'], 'level'));
+        self::assertSame('2026-12-16T00:00:00+09:00', $result['candidates'][1]['window_start']);
+    }
+
+    public function test_heat_fallback_starts_at_38_and_includes_the_source_note(): void
+    {
+        $result = $this->evaluate('paphiopedilum', [0 => 37.9, 1 => 38]);
+        self::assertSame(['danger'], array_column($result['candidates'], 'level'));
+        self::assertSame('2026-12-15T21:00:00+09:00', $result['candidates'][0]['window_start']);
+        self::assertSame('数値の資料なし', $result['candidates'][0]['note']);
+        self::assertSame(['no_numerical_source'], $result['candidates'][0]['reason_codes']);
+
+        $window = $this->rules->toAlertWindows([$result])['windows'][0];
         self::assertSame('数値の資料なし', $window['note']);
         self::assertSame(['no_numerical_source'], $window['reason_codes']);
+    }
+
+    public function test_table_heat_threshold_of_38_has_no_fallback_note(): void
+    {
+        $result = $this->evaluate('lycaste', [0 => 37.9, 1 => 38]);
+
+        self::assertSame(['caution', 'danger'], array_column($result['candidates'], 'level'));
+        self::assertNull($result['candidates'][1]['note']);
+        self::assertSame([], $result['candidates'][1]['reason_codes']);
     }
 
     public function test_forecast_is_fresh_at_exactly_three_hours(): void
@@ -112,7 +134,7 @@ final class TemperatureAlertRulesTest extends TestCase
     public function test_missing_cold_threshold_is_held_and_zero_is_a_fixed_threshold(): void
     {
         $result = $this->evaluate('coelogyne', [0 => -5]);
-        $alerts = $this->rules->to_alert_windows([$result]);
+        $alerts = $this->rules->toAlertWindows([$result]);
         self::assertSame([], $alerts['windows']);
         self::assertSame([['no_fixed_threshold']], array_column($alerts['held'], 'reason_codes'));
         self::assertSame(['cold'], array_column($this->evaluate('furan', [0 => 0])['candidates'], 'kind'));

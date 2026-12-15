@@ -65,11 +65,13 @@ final class TemperatureAlertRules
         $noThreshold = [null, null, null, null];
         $cold = TemperatureAlertThresholds::COLD[$category] ?? null;
         $thresholds = ['cold' => $cold ?? $noThreshold];
+        $usesHeatFallback = false;
         if ($category !== 'cymbidium') {
-            $heatFallback = $cold !== null && $category !== 'other_orchid'
+            $heat = TemperatureAlertThresholds::HEAT[$category] ?? null;
+            $usesHeatFallback = $heat === null && $cold !== null && $category !== 'other_orchid';
+            $thresholds['heat'] = $usesHeatFallback
                 ? TemperatureAlertThresholds::HEAT_FALLBACK
-                : $noThreshold;
-            $thresholds['heat'] = TemperatureAlertThresholds::HEAT[$category] ?? $heatFallback;
+                : ($heat ?? $noThreshold);
         }
         foreach ($thresholds as $kind => [, $danger]) {
             if ($danger === null) {
@@ -96,7 +98,7 @@ final class TemperatureAlertRules
                 if (! $dangerous && ! $cautionary) {
                     continue;
                 }
-                $fallback = $kind === 'heat' && $danger === 38 && $dangerous;
+                $fallback = $kind === 'heat' && $usesHeatFallback && $dangerous;
                 $result['candidates'][] = $identity + [
                     'kind' => $kind,
                     'level' => $dangerous ? 'danger' : 'caution',
@@ -118,7 +120,7 @@ final class TemperatureAlertRules
      * @param  list<array{candidates: list<array>, held: list<array>}>  $placements  One user's results
      * @return array{windows: list<array>, held: list<array>}
      */
-    public function to_alert_windows(array $placements): array
+    public function toAlertWindows(array $placements): array
     {
         $groups = [];
         $held = [];
