@@ -155,7 +155,7 @@ class WebPushSenderTest extends TestCase
     {
         $this->http->queue(new class(429) extends Response
         {
-            public function getHeaderLine(string $header): string
+            public function getHeaderLine($header): string
             {
                 return $header === 'Retry-After' ? " 30 \t" : parent::getHeaderLine($header);
             }
