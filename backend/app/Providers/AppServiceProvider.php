@@ -34,6 +34,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(PlantRepositoryInterface::class, PlantEloquentRepository::class);
         $this->app->bind(WorkLogRepositoryInterface::class, WorkLogEloquentRepository::class);
         $this->app->bind(PhotoAnalysisClient::class, GeminiPhotoClient::class);
+        $this->app->register(\App\Infrastructure\Clients\OrchidAlertAiServiceProvider::class);
     }
 
     /**
