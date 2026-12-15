@@ -4,8 +4,10 @@ namespace App\Application\Services\Push;
 
 use DateTimeInterface;
 use InvalidArgumentException;
+use JsonSerializable;
+use LogicException;
 
-final readonly class PushMessage
+final readonly class PushMessage implements JsonSerializable
 {
     public const MIN_TTL_SECONDS = 60;
 
@@ -33,9 +35,31 @@ final readonly class PushMessage
         return max(self::MIN_TTL_SECONDS, min(self::MAX_TTL_SECONDS, $remaining));
     }
 
+    /**
+     * Monolog・json_encode が使う。payload は出さない。
+     *
+     * @return array<string, string>
+     */
+    public function jsonSerialize(): array
+    {
+        return ['topic' => $this->topic, 'urgency' => $this->urgency->value];
+    }
+
     /** @return array<string, string> */
     public function __debugInfo(): array
     {
-        return ['topic' => $this->topic, 'urgency' => $this->urgency->value];
+        return $this->jsonSerialize();
+    }
+
+    /** @return array<string, string> */
+    public function __serialize(): array
+    {
+        return $this->jsonSerialize();
+    }
+
+    /** @param array<string, mixed> $data */
+    public function __unserialize(array $data): void
+    {
+        throw new LogicException('A push message cannot be restored from serialized data.');
     }
 }

@@ -319,9 +319,12 @@ class WebPushSenderTest extends TestCase
         $results[] = $this->sender(null)->send($this->recipient, $this->message());
         $results[] = $this->sender()->send(new PushRecipient(self::ENDPOINT, 'bad', 'bad'), $this->message());
 
-        foreach (['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug', 'log', 'write'] as $level) {
+        foreach (['emergency', 'alert', 'critical', 'error', 'notice', 'info', 'debug', 'log', 'write'] as $level) {
             Log::shouldNotHaveReceived($level);
         }
+        // 未設定の送信1回だけが、固定文とフィールド名だけの warning を1件残す。
+        Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context): bool => $context === ['reasons' => ['public_key_missing']])->once();
+        Log::shouldHaveReceived('warning')->once();
 
         $secrets = ['SECRET-ENDPOINT-FRAGMENT-123', 'push.example.test', $this->recipient->p256dh, $this->recipient->auth, $this->vapid['privateKey'], 'move_required'];
         foreach ($results as $result) {

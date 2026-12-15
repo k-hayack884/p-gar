@@ -10,6 +10,9 @@ use DateTimeImmutable;
 use DateTimeZone;
 use GuzzleHttp\Psr7\HttpFactory;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
+use JsonSerializable;
+use LogicException;
 use Minishlink\WebPush\ContentEncoding;
 use Minishlink\WebPush\Subscription;
 use Minishlink\WebPush\WebPush;
@@ -22,8 +25,12 @@ use Throwable;
  * MessageSentReport の getReason()・getEndpoint()・jsonSerialize() は endpoint を含みうるため使わない。
  * 分類は応答の状態コードだけで行い、例外の文面も結果に載せない。
  */
-final class WebPushSender implements PushSender
+final class WebPushSender implements JsonSerializable, PushSender
 {
+    private const SUBJECT_PATTERN = '/\A(mailto:[^\s@]+@[^\s@]+|https:\/\/\S+)\z/i';
+
+    private bool $notConfiguredReported = false;
+
     public function __construct(
         private readonly ClientInterface $http,
         private readonly ?string $publicKey,
@@ -47,8 +54,11 @@ final class WebPushSender implements PushSender
             }
         };
 
-        $webPush = $this->webPush($probe);
+        $problems = $this->configurationProblems();
+        $webPush = $problems === [] ? $this->webPush($probe) : null;
         if ($webPush === null) {
+            $this->reportNotConfigured($problems === [] ? ['vapid_keys_invalid'] : $problems);
+
             return PushResult::notConfigured();
         }
         if (trim($recipient->endpoint) === '' || trim($recipient->p256dh) === '' || trim($recipient->auth) === '') {
@@ -70,18 +80,43 @@ final class WebPushSender implements PushSender
         return $response === null ? PushResult::retry() : $this->classify($response);
     }
 
-    private function webPush(ClientInterface $client): ?WebPush
+    /**
+     * 未設定・不正な項目の名前だけを返す。値は返さない。
+     *
+     * @return list<string>
+     */
+    private function configurationProblems(): array
     {
-        foreach ([$this->publicKey, $this->privateKey, $this->subject] as $value) {
+        $problems = [];
+        foreach (['public_key' => $this->publicKey, 'private_key' => $this->privateKey, 'subject' => $this->subject] as $name => $value) {
             if (! is_string($value) || trim($value) === '') {
-                return null;
+                $problems[] = $name.'_missing';
             }
         }
-
-        if (! preg_match('/\A(mailto:[^\s@]+@[^\s@]+|https:\/\/\S+)\z/', $this->subject)) {
-            return null;
+        if (! in_array('subject_missing', $problems, true) && ! preg_match(self::SUBJECT_PATTERN, (string) $this->subject)) {
+            $problems[] = 'subject_format';
         }
 
+        return $problems;
+    }
+
+    /**
+     * 同じ送信側からの warning は最初の1回だけ。固定文と項目名だけを書く。
+     *
+     * @param  list<string>  $reasons
+     */
+    private function reportNotConfigured(array $reasons): void
+    {
+        if ($this->notConfiguredReported) {
+            return;
+        }
+        $this->notConfiguredReported = true;
+
+        Log::warning('Web Push is not configured; notifications are not sent.', ['reasons' => $reasons]);
+    }
+
+    private function webPush(ClientInterface $client): ?WebPush
+    {
         try {
             $factory = new HttpFactory;
 
@@ -95,6 +130,34 @@ final class WebPushSender implements PushSender
         } catch (Throwable) {
             return null;
         }
+    }
+
+    /**
+     * Monolog・json_encode が使う。鍵・連絡先は出さない。
+     *
+     * @return array<string, string>
+     */
+    public function jsonSerialize(): array
+    {
+        return ['sender' => 'redacted'];
+    }
+
+    /** @return array<string, string> */
+    public function __debugInfo(): array
+    {
+        return $this->jsonSerialize();
+    }
+
+    /** @return array<string, string> */
+    public function __serialize(): array
+    {
+        return $this->jsonSerialize();
+    }
+
+    /** @param array<string, mixed> $data */
+    public function __unserialize(array $data): void
+    {
+        throw new LogicException('A push sender cannot be restored from serialized data.');
     }
 
     private function classify(ResponseInterface $response): PushResult

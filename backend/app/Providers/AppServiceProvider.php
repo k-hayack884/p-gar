@@ -37,7 +37,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(PlantRepositoryInterface::class, PlantEloquentRepository::class);
         $this->app->bind(WorkLogRepositoryInterface::class, WorkLogEloquentRepository::class);
         $this->app->bind(PhotoAnalysisClient::class, GeminiPhotoClient::class);
-        $this->app->bind(WebPushSender::class, fn (): WebPushSender => new WebPushSender(
+        $this->app->singleton(WebPushSender::class, fn (): WebPushSender => new WebPushSender(
             PushHttpClientFactory::make(),
             config('services.web_push.public_key'),
             config('services.web_push.private_key'),
