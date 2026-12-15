@@ -48,12 +48,12 @@ class PushAlertStorageTest extends TestCase
         try {
             DB::statement('SET SESSION time_zone = ?', [$zone]);
             $this->assertSame($zone, DB::scalar('SELECT @@session.time_zone'));
-            $window = $this->delivery()->alertWindow;
+            $template = $this->delivery()->alertWindow;
             $utc = '2026-12-15T15:00:00+00:00';
             $jst = '2026-12-16 00:00:00';
             $fields = ['window_start', 'window_end', 'notify_after', 'deliver_after', 'notified_at'];
             foreach (['2026-12-16T00:00:00+09:00', $utc, CarbonImmutable::parse($utc), Carbon::parse($utc), $jst] as $input) {
-                $window = $window->replicate();
+                $window = $template->replicate();
                 $window->fill(array_fill_keys($fields, $input));
                 $window->due_on = $input;
                 $this->assertSame(array_fill_keys($fields, $jst), $window->only($fields));
@@ -67,6 +67,7 @@ class PushAlertStorageTest extends TestCase
                 $window->update(['deliver_after' => null, 'notified_at' => null]);
                 $this->assertNull($window->refresh()->deliver_after);
                 $this->assertNull($window->notified_at);
+                $window->delete();
             }
         } finally {
             DB::statement('SET SESSION time_zone = ?', [$original]);
@@ -152,6 +153,7 @@ class PushAlertStorageTest extends TestCase
         $other->save();
         $delivery->alertWindow->deliveries()->create(['push_subscription_id' => $other->id]);
         $window = $delivery->alertWindow->replicate();
+        $window->kind = 'heat';
         $window->save();
         $window->deliveries()->create(['push_subscription_id' => $delivery->push_subscription_id]);
 
