@@ -205,16 +205,23 @@ final class SendPushNotification implements ShouldQueue
         });
     }
 
-    /** 410/404。送信時に読んだ endpoint_hash と p256dh が今も同じ行だけを失効させる。 */
+    /**
+     * 410/404。送信時に読んだ endpoint_hash と p256dh が今も同じ行だけを失効させる。
+     * 比較は DB の関数を使わず、行を id でロックして読み直し、PHP で行う（MySQL と SQLite で同じ結果にする）。
+     */
     private function afterGone(string $claimedAt, int $subscriptionId, ?string $endpointHash, string $keyFingerprint, PushResult $result): void
     {
         $now = $this->nowUtc();
         DB::transaction(function () use ($claimedAt, $subscriptionId, $endpointHash, $keyFingerprint, $result, $now): void {
             $this->finish($claimedAt, ['status' => 'failed', 'last_status_code' => $result->statusCode]);
+            $current = DB::table('push_subscriptions')->where('id', $subscriptionId)->lockForUpdate()->first(['endpoint_hash', 'p256dh']);
+            if ($current === null
+                || $current->endpoint_hash !== $endpointHash
+                || ! hash_equals($keyFingerprint, hash('sha256', $current->p256dh))) {
+                return;
+            }
             DB::table('push_subscriptions')
                 ->where('id', $subscriptionId)
-                ->where('endpoint_hash', $endpointHash)
-                ->whereRaw('SHA2(p256dh, 256) = ?', [$keyFingerprint])
                 ->update([
                     'active' => false,
                     'deactivated_at' => $now,
