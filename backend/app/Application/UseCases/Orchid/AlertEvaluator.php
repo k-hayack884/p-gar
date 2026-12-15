@@ -12,6 +12,7 @@ use App\Support\JapanTime;
 use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use DateTimeZone;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -25,7 +26,8 @@ final class AlertEvaluator
     /** @return array{windows: list<array>, held: list<array>} */
     public function windowsFor(UserId $user, CarbonImmutable $now): array
     {
-        $placements = Plant::orchidQuery()
+        /** @var Builder<Plant> $placementQuery */
+        $placementQuery = Plant::orchidQuery()
             ->join('zones', 'zones.id', '=', 'plants.zone_id')
             ->join('sites', 'sites.id', '=', 'zones.site_id')
             ->where('sites.user_id', $user->value)
@@ -33,8 +35,8 @@ final class AlertEvaluator
             ->whereColumn('plants.user_id', 'sites.user_id')
             ->where('zones.cultivation_type', Zone::ORCHID_CULTIVATION_TYPE)
             ->distinct()
-            ->orderBy('zones.id')->orderBy('plants.category')
-            ->toBase()->get(['zones.site_id', 'zones.id as placement_id', 'zones.exposure', 'plants.category']);
+            ->orderBy('zones.id')->orderBy('plants.category');
+        $placements = $placementQuery->toBase()->get(['zones.site_id', 'zones.id as placement_id', 'zones.exposure', 'plants.category']);
         $forecasts = DB::table('site_weather_forecasts')
             ->whereIn('site_id', $placements->pluck('site_id')->unique())
             ->get()->keyBy('site_id');
