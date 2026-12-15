@@ -174,6 +174,19 @@ class SendPushNotificationTest extends TestCase
         $this->assertSame(1, $subscription->active);
     }
 
+    public function test_due_on_is_the_start_date_when_the_window_ends_on_the_next_day(): void
+    {
+        $ids = $this->seedDelivery([], [
+            'window_start' => '2026-12-16 23:00:00', 'window_end' => '2026-12-17 03:00:00', 'due_on' => '2026-12-16',
+        ]);
+        $sender = $this->sentSender();
+
+        $this->runJob($ids['delivery']);
+
+        $this->assertCount(1, $sender->sent);
+        $this->assertSame('2026-12-16', json_decode($sender->sent[0]['message']->payload, true)['due_on']);
+    }
+
     public function test_topics_differ_between_windows(): void
     {
         $first = $this->seedDelivery();
