@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Application\Services\Orchid\PhotoAnalysisClient;
+use App\Application\Services\Push\PushSender;
 use App\Domain\Repositories\Auth\AuthRepositoryInterface;
 use App\Domain\Repositories\PlantRepositoryInterface;
 use App\Domain\Repositories\SiteRepositoryInterface;
@@ -13,6 +14,8 @@ use App\Infrastructure\Models\Plant;
 use App\Infrastructure\Models\Site;
 use App\Infrastructure\Models\WorkLog;
 use App\Infrastructure\Models\Zone;
+use App\Infrastructure\Push\PushHttpClientFactory;
+use App\Infrastructure\Push\WebPushSender;
 use App\Infrastructure\Repositories\Auth\EloquentAuthRepository;
 use App\Infrastructure\Repositories\PlantEloquentRepository;
 use App\Infrastructure\Repositories\SiteEloquentRepository;
@@ -34,6 +37,13 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(PlantRepositoryInterface::class, PlantEloquentRepository::class);
         $this->app->bind(WorkLogRepositoryInterface::class, WorkLogEloquentRepository::class);
         $this->app->bind(PhotoAnalysisClient::class, GeminiPhotoClient::class);
+        $this->app->bind(WebPushSender::class, fn (): WebPushSender => new WebPushSender(
+            PushHttpClientFactory::make(),
+            config('services.web_push.public_key'),
+            config('services.web_push.private_key'),
+            config('services.web_push.subject'),
+        ));
+        $this->app->bind(PushSender::class, WebPushSender::class);
     }
 
     /**
