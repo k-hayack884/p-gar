@@ -151,6 +151,19 @@ class WebPushSenderTest extends TestCase
         }
     }
 
+    public function test_retry_after_is_trimmed_even_when_the_psr7_implementation_does_not_trim(): void
+    {
+        $this->http->queue(new class(429) extends Response
+        {
+            public function getHeaderLine(string $header): string
+            {
+                return $header === 'Retry-After' ? " 30 \t" : parent::getHeaderLine($header);
+            }
+        });
+
+        $this->assertEquals(PushResult::retry(429, 30), $this->sender()->send($this->recipient, $this->message()));
+    }
+
     public function test_retry_after_is_not_kept_for_other_statuses(): void
     {
         foreach ([201, 400, 401, 404, 410] as $status) {
