@@ -1,9 +1,9 @@
-import axios from 'axios'
 import { defineStore } from 'pinia'
 
+import { createApiClient } from '@/api/client'
 import type { User } from '@/types/auth'
 
-const api = axios.create({ baseURL: 'http://localhost', withCredentials: true })
+const api = createApiClient()
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({ user: null as User | null, isAuthenticated: false }),

@@ -1,5 +1,6 @@
 import axios from 'axios'
 import type { InjectionKey } from 'vue'
+import { createApiClient } from '@/api/client'
 import type { PushPublicKeyResponse, PushSubscriptionRequest, PushSubscriptionResponse } from '@/types/push'
 
 export interface PushAdapter {
@@ -8,7 +9,7 @@ export interface PushAdapter {
   unsubscribe(id: number): Promise<void>
 }
 export const pushAdapterKey: InjectionKey<PushAdapter> = Symbol('pushAdapter')
-const client = axios.create({ baseURL: 'http://localhost', withCredentials: true })
+const client = createApiClient()
 export const pushAdapter: PushAdapter = {
   async getPublicKey() { return (await client.get<PushPublicKeyResponse>('/api/orchid/push/public-key')).data.public_key },
   async subscribe(body) { return (await client.post<PushSubscriptionResponse>('/api/orchid/push/subscriptions', body)).data },
