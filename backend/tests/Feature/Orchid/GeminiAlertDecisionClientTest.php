@@ -53,6 +53,72 @@ final class GeminiAlertDecisionClientTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    #[DataProvider('environmentConfigurations')]
+    public function test_resolves_alert_configuration_from_environment(array $environment, ?string $key, ?string $model, string $prompt): void
+    {
+        $environment += array_fill_keys([
+            'ORCHID_ALERT_GEMINI_API_KEY',
+            'ORCHID_ALERT_GEMINI_MODEL',
+            'ORCHID_ALERT_GEMINI_PROMPT_VERSION',
+            'ORCHID_PHOTO_GEMINI_API_KEY',
+            'ORCHID_PHOTO_GEMINI_MODEL',
+        ], '');
+        $originalServer = array_intersect_key($_SERVER, $environment);
+        try {
+            $_SERVER = $environment + $_SERVER;
+            config(['orchid_alert_gemini' => require config_path('orchid_alert_gemini.php')]);
+        } finally {
+            $_SERVER = $originalServer + array_diff_key($_SERVER, $environment);
+        }
+
+        Log::spy();
+        Http::preventStrayRequests();
+        $url = "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent";
+        Http::fake([$url => Http::response(self::envelope(json_encode(self::RESULT, JSON_THROW_ON_ERROR)))]);
+        $this->app->forgetInstance(GeminiAlertDecisionClient::class);
+        $client = $this->app->make(GeminiAlertDecisionClient::class);
+        (new OrchidAlertAiServiceProvider($this->app))->boot($client);
+
+        $actual = $client->decide(self::CANDIDATE);
+        if ($key === null) {
+            $this->assertHold($actual, 'not_configured');
+            self::assertNull($actual['model_version']);
+            self::assertSame($prompt, $actual['prompt_version']);
+            Http::assertNothingSent();
+            Log::shouldHaveReceived('warning')->once()->with('Orchid alert Gemini configuration is incomplete or invalid.');
+
+            return;
+        }
+
+        self::assertSame(self::RESULT + ['model_version' => $model, 'prompt_version' => $prompt], $actual);
+        Http::assertSent(static fn (Request $request): bool => $request->url() === $url && $request->hasHeader('x-goog-api-key', $key));
+        Http::assertSentCount(1);
+        Log::shouldNotHaveReceived('warning');
+    }
+
+    public static function environmentConfigurations(): iterable
+    {
+        $alert = [
+            'ORCHID_ALERT_GEMINI_API_KEY' => 'test-alert-key',
+            'ORCHID_ALERT_GEMINI_MODEL' => 'gemini-alert-test',
+            'ORCHID_ALERT_GEMINI_PROMPT_VERSION' => 'alert-custom-test',
+        ];
+        $photo = [
+            'ORCHID_PHOTO_GEMINI_API_KEY' => 'test-photo-key',
+            'ORCHID_PHOTO_GEMINI_MODEL' => 'gemini-3.8-flash',
+        ];
+        yield 'alert only' => [$alert, 'test-alert-key', 'gemini-alert-test', 'alert-custom-test'];
+        yield 'photo only' => [$photo, 'test-photo-key', 'gemini-3.8-flash', 'alert-v1'];
+        yield 'both configured' => [$alert + $photo, 'test-alert-key', 'gemini-alert-test', 'alert-custom-test'];
+        yield 'both empty' => [[], null, null, 'alert-v1'];
+        yield 'alert key only with photo model' => [
+            ['ORCHID_ALERT_GEMINI_API_KEY' => 'test-alert-key'] + $photo,
+            'test-alert-key',
+            'gemini-3.8-flash',
+            'alert-v1',
+        ];
+    }
+
     public function test_decline_high_notify_low_and_model_hold_are_preserved(): void
     {
         $client = $this->client();
