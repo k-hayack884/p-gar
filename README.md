@@ -76,6 +76,9 @@ docker compose up -d
 | 変数 | 用途・意味 |
 | --- | --- |
 | `APP_NAME` | アプリケーション名です。 |
+| `WEB_PUSH_PUBLIC_KEY` | Web Push の VAPID 公開鍵です。購読 API がブラウザへ返します。 |
+| `WEB_PUSH_PRIVATE_KEY` | Web Push の VAPID 秘密鍵です。サーバーだけが保持し、コミットや共有をしません。未設定の間は通知を送信しません。 |
+| `WEB_PUSH_SUBJECT` | VAPID の連絡先です。`mailto:` で始まるメールアドレスか `https://` の URL を指定します。未設定の間は通知を送信しません。 |
 | `APP_ENV` | 実行環境（`local`、`testing`、`production` など）です。 |
 | `APP_KEY` | Laravel の暗号化キーです。`php artisan key:generate` で生成します。 |
 | `APP_DEBUG` | デバッグ表示の有効・無効です。本番環境では `false` にします。 |
