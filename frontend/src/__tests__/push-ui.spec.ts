@@ -93,6 +93,16 @@ describe('push settings panel', () => {
     expect(button(w, '購読する').attributes('disabled')).toBeUndefined()
   })
 
+  it('treats an inactive subscription response as a failure and stores nothing', async () => {
+    const s = setup({ api: { subscribe: vi.fn().mockResolvedValue({ ...stored201, active: false }) } })
+    const w = await mountPanel(s)
+    await button(w, '購読する').trigger('click'); await flushPromises()
+    expect(w.text()).toContain('購読に失敗しました')
+    expect(s.getStored()).toBeNull()
+    expect(w.text()).not.toContain('通知は有効です')
+    expect(button(w, '購読する').attributes('disabled')).toBeUndefined()
+  })
+
   it('unsubscribes through DELETE by stored id and drops the browser subscription', async () => {
     const existing = fakeSub()
     const s = setup({ existing, stored: { id: 7, public_key: KEY } })
