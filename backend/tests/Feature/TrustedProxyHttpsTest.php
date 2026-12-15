@@ -60,10 +60,9 @@ class TrustedProxyHttpsTest extends TestCase
 
         $this->withServerVariables([
             'REMOTE_ADDR' => '198.51.100.25',
-            'HTTP_HOST' => 'evil.on-forge.com',
         ])
             ->withHeader('X-Forwarded-Proto', 'https')
-            ->get('/_test/proxy-security')
+            ->get('http://evil.on-forge.com/_test/proxy-security')
             ->assertOk()
             ->assertJson(['secure' => false]);
     }
@@ -74,10 +73,9 @@ class TrustedProxyHttpsTest extends TestCase
 
         $this->withServerVariables([
             'REMOTE_ADDR' => '198.51.100.25',
-            'HTTP_HOST' => 'x.on-vapor.com',
         ])
             ->withHeader('X-Forwarded-Proto', 'https')
-            ->get('/_test/proxy-security')
+            ->get('http://x.on-vapor.com/_test/proxy-security')
             ->assertOk()
             ->assertJson(['secure' => false]);
     }
