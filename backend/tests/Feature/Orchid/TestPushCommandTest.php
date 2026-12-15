@@ -25,12 +25,21 @@ class TestPushCommandTest extends TestCase
 
     private const AUTH = 'SECRET-AUTH-FRAGMENT-789';
 
-    private const SECRET_PREFIXES = ['https://push.ex', 'SECRET-P256DH-F', 'SECRET-AUTH-FRA', 'push.example.test'];
+    private const VAPID_PRIVATE_KEY = 'SECRET-VAPID-PRIVATE-KEY-ABC';
+
+    /** 出力に出してはいけない断片。endpoint・鍵・VAPID 秘密鍵は全体と先頭15文字、payload は中身の目印。 */
+    private const SECRETS = [
+        self::ENDPOINT, 'https://push.ex', 'push.example.test', 'SECRET-ENDPOINT',
+        self::P256DH, 'SECRET-P256DH-F', self::AUTH, 'SECRET-AUTH-FRA',
+        self::VAPID_PRIVATE_KEY, 'SECRET-VAPID-P',
+        'move_required', 'due_on', 'test-push', '"v":1',
+    ];
 
     protected function setUp(): void
     {
         parent::setUp();
         Carbon::setTestNow('2026-12-15 12:00:00');
+        config(['services.web_push.private_key' => self::VAPID_PRIVATE_KEY]);
     }
 
     protected function tearDown(): void
@@ -62,6 +71,12 @@ class TestPushCommandTest extends TestCase
         return DB::table('push_subscriptions')->where('id', $id)->first();
     }
 
+    /** @return list<string> 出力に含まれていた秘密の断片 */
+    private function leaked(string $output): array
+    {
+        return array_values(array_filter(self::SECRETS, fn (string $secret): bool => str_contains($output, $secret)));
+    }
+
     /** @return array{int, string} */
     private function runCommand(string $subscription): array
     {
@@ -90,7 +105,7 @@ class TestPushCommandTest extends TestCase
         $this->assertSame('test-push', $message->topic);
         $this->assertSame(PushUrgency::Normal, $message->urgency);
         $this->assertSame(300, $message->ttlSeconds(Carbon::now()));
-        $this->assertStringContainsString('sent:201', $output);
+        $this->assertSame('成功: 送信しました。購読の状態: 有効', rtrim($output, "\n"));
         $this->assertSame(0, DB::table('push_alert_windows')->count());
         $this->assertSame(0, DB::table('push_deliveries')->count());
         $this->assertEquals($before, $this->row($id));
@@ -110,16 +125,27 @@ class TestPushCommandTest extends TestCase
     /** @return array<string, array{PushResult, string}> */
     public static function notSent(): array
     {
+        $gone = '失効: 購読は失効しています（HTTP 4xx）。購読の状態: 有効（この確認では更新しません）';
+        $failed = static fn (string $range): string => "失敗: 送信できませんでした（{$range}）。購読の状態: 有効";
+
         return [
-            'gone' => [PushResult::expired(410), 'expired:410'],
-            'temporary' => [PushResult::retry(503), 'retry:503'],
-            'rejected' => [PushResult::failed(400), 'failed:400'],
-            'not configured' => [PushResult::notConfigured(), 'not_configured'],
+            'gone 410' => [PushResult::expired(410), $gone],
+            'gone 404' => [PushResult::expired(404), $gone],
+            'temporary 503' => [PushResult::retry(503), $failed('HTTP 5xx')],
+            'auth error 403' => [PushResult::authError(403), $failed('HTTP 4xx')],
+            'no response' => [PushResult::retry(), $failed('HTTP ステータスなし')],
+            'not configured' => [PushResult::notConfigured(), $failed('HTTP ステータスなし')],
+            'lowest 4xx' => [PushResult::failed(400), $failed('HTTP 4xx')],
+            'highest 4xx' => [PushResult::failed(499), $failed('HTTP 4xx')],
+            'lowest 5xx' => [PushResult::retry(500), $failed('HTTP 5xx')],
+            'highest 5xx' => [PushResult::retry(599), $failed('HTTP 5xx')],
+            'below 4xx' => [PushResult::failed(399), $failed('HTTP その他')],
+            'above 5xx' => [PushResult::failed(600), $failed('HTTP その他')],
         ];
     }
 
     #[DataProvider('notSent')]
-    public function test_a_result_other_than_sent_is_a_failure_and_changes_nothing(PushResult $result, string $shown): void
+    public function test_a_result_other_than_sent_is_a_failure_with_one_japanese_line_and_changes_nothing(PushResult $result, string $line): void
     {
         $id = $this->subscription();
         $this->sender($result);
@@ -128,11 +154,30 @@ class TestPushCommandTest extends TestCase
         [$code, $output] = $this->runCommand((string) $id);
 
         $this->assertSame(1, $code);
-        $this->assertStringContainsString($shown, $output);
+        $this->assertSame($line, rtrim($output, "\n"));
+        $this->assertSame([], $this->leaked($output));
         $this->assertEquals($before, $this->row($id));
-        foreach (self::SECRET_PREFIXES as $secret) {
-            $this->assertStringNotContainsString($secret, $output);
+    }
+
+    public function test_the_three_outcomes_are_told_apart_by_their_first_word(): void
+    {
+        $id = $this->subscription();
+        $firstWords = [];
+        foreach ([PushResult::sent(201), PushResult::expired(410), PushResult::retry(503)] as $result) {
+            $this->sender($result);
+            [, $output] = $this->runCommand((string) $id);
+            $firstWords[] = explode(':', $output)[0];
         }
+
+        $this->assertSame(['成功', '失効', '失敗'], $firstWords);
+    }
+
+    public function test_the_leak_scan_catches_every_secret_it_guards(): void
+    {
+        foreach (self::SECRETS as $secret) {
+            $this->assertContains($secret, $this->leaked("結果 {$secret} です"), $secret);
+        }
+        $this->assertSame([], $this->leaked('成功: 送信しました。購読の状態: 有効'));
     }
 
     /** @return array<string, array{string, array<string, mixed>}> */
@@ -162,9 +207,7 @@ class TestPushCommandTest extends TestCase
 
         $this->assertSame(1, $code);
         $this->assertCount(0, $sender->sent);
-        foreach (self::SECRET_PREFIXES as $secret) {
-            $this->assertStringNotContainsString($secret, $output);
-        }
+        $this->assertSame([], $this->leaked($output));
     }
 
     public function test_the_success_output_has_no_secret(): void
@@ -175,9 +218,6 @@ class TestPushCommandTest extends TestCase
         [, $output] = $this->runCommand((string) $id);
 
         $this->assertNotSame('', trim($output));
-        foreach (self::SECRET_PREFIXES as $secret) {
-            $this->assertStringNotContainsString($secret, $output);
-        }
-        $this->assertStringNotContainsString('move_required', $output);
+        $this->assertSame([], $this->leaked($output));
     }
 }

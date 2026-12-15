@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Application\Services\Push\PushMessage;
 use App\Application\Services\Push\PushOutcome;
 use App\Application\Services\Push\PushRecipient;
+use App\Application\Services\Push\PushResult;
 use App\Application\Services\Push\PushSender;
 use App\Application\Services\Push\PushUrgency;
 use Illuminate\Console\Command;
@@ -56,8 +57,34 @@ final class TestPushCommand extends Command
             $message,
         );
 
-        $this->line('Result: '.$result);
+        $this->line($this->describe($result));
 
         return $result->outcome === PushOutcome::Sent ? self::SUCCESS : self::FAILURE;
+    }
+
+    /**
+     * 届かない時の切り分け用に、成功・失効・失敗を日本語1行で示す。
+     * 出すのは HTTP ステータスの範囲と購読の状態だけ（送信先の理由文・endpoint・鍵・payload は出さない）。
+     */
+    private function describe(PushResult $result): string
+    {
+        // 使えない購読は送る前に断っているので、ここへ来た購読は有効のまま。この確認では状態を更新しない。
+        $state = '購読の状態: 有効';
+
+        return match ($result->outcome) {
+            PushOutcome::Sent => "成功: 送信しました。{$state}",
+            PushOutcome::Expired => "失効: 購読は失効しています（{$this->statusRange($result->statusCode)}）。{$state}（この確認では更新しません）",
+            default => "失敗: 送信できませんでした（{$this->statusRange($result->statusCode)}）。{$state}",
+        };
+    }
+
+    private function statusRange(?int $statusCode): string
+    {
+        return match (true) {
+            $statusCode === null => 'HTTP ステータスなし',
+            $statusCode >= 400 && $statusCode < 500 => 'HTTP 4xx',
+            $statusCode >= 500 && $statusCode < 600 => 'HTTP 5xx',
+            default => 'HTTP その他',
+        };
     }
 }
