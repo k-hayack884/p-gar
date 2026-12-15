@@ -42,6 +42,18 @@ chmod 700 "${STATE_DIR}"
 pid_file() { printf '%s/%s.pid' "${STATE_DIR}" "$1"; }
 log_file() { printf '%s/%s.log' "${STATE_DIR}" "$1"; }
 
+assert_port_available() {
+  local port="$1"
+  if ! command -v lsof >/dev/null 2>&1; then
+    printf '%s\n' 'lsof is required to check local ports.' >&2
+    return 1
+  fi
+  if lsof -nP -iTCP:"${port}" -sTCP:LISTEN >/dev/null 2>&1; then
+    printf 'Port %s is already in use; stop the existing listener before starting.\n' "${port}" >&2
+    return 1
+  fi
+}
+
 process_matches() {
   local name="$1" pid="$2" expected_start="$3" actual_start command
   actual_start="$(ps -p "${pid}" -o lstart= 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' || true)"
@@ -127,8 +139,10 @@ case "${ACTION}" in
     [[ -f "${BACKEND_DIR}/.env" ]] || { printf '%s\n' 'backend/.env is missing.' >&2; exit 1; }
     [[ -f "${FRONTEND_DIR}/dist/index.html" ]] || { printf '%s\n' 'frontend/dist is missing; build the frontend first.' >&2; exit 1; }
     [[ -x "${FRONTEND_DIR}/node_modules/.bin/vite" ]] || { printf '%s\n' 'frontend dependencies are missing.' >&2; exit 1; }
+    assert_port_available "${API_PORT}"
+    assert_port_available "${FRONTEND_PORT}"
     trap cleanup_partial_start ERR
-    start_one api "${BACKEND_DIR}" env PHP_CLI_SERVER_WORKERS=1 php artisan serve --host=127.0.0.1 --port="${API_PORT}"
+    start_one api "${BACKEND_DIR}" env PHP_CLI_SERVER_WORKERS=1 php artisan serve --host=127.0.0.1 --port="${API_PORT}" --tries=1
     start_one queue "${BACKEND_DIR}" php artisan queue:work
     if [[ "${WITH_SCHEDULER}" == true ]]; then
       start_one scheduler "${BACKEND_DIR}" php artisan schedule:work

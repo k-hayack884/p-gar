@@ -8,7 +8,7 @@
 - iPhone の Safari で対象サイトを開き、ホーム画面に追加した PWA から購読します。Safari のタブだけでは購読できません。
 - 公開されるオリジンは、信頼された証明書の HTTPS です。
 - Mac と iPhone は同じネットワークにいる必要はありません。Mac がインターネットへ接続でき、Apple の push サービスへ送る外向き TCP 443 が通る必要があります。
-- フロントエンドの API クライアントは `VITE_API_BASE_URL` を参照し、空文字なら同一オリジンを使う変更が必要です。別担当の変更がこのブランチに取り込まれていることを確認してください。現状の `http://localhost` 固定のままでは iPhone から API に接続できません。
+- フロントエンドの API クライアントは `VITE_API_BASE_URL` を参照します。空文字なら同一オリジンを使います。`frontend/.env.example` を `frontend/.env` にコピーした場合も、この値は空のままなので同一オリジンになります。
 
 ## 推奨構成: Tailscale Serve
 
@@ -20,7 +20,7 @@ Mac と iPhone の両方に Tailscale をインストールし、同じ tailnet 
 | `/sanctum` | `http://127.0.0.1:8000` |
 | `/` | `http://127.0.0.1:4173`（Vite の build 結果を `vite preview` で配信） |
 
-Vite の開発サーバーは HMR の WebSocket と service worker の挙動が実機配信に適さないため使いません。上記のパス振り分けを Tailscale Serve に設定します。
+`/api/auth/me` は API 側の認証必須ルートです。未ログインなら HTTP 401 を返すため、`check.sh` は API に到達したことをこの応答で確認します。Vite の開発サーバーは HMR の WebSocket と service worker の挙動が実機配信に適さないため使いません。Vite preview は `.ts.net` の Host を許可し、それ以外の未許可 Host は引き続き拒否します。
 
 ```sh
 tailscale version
@@ -36,20 +36,69 @@ tailscale serve --help
 
 ## サーバーと環境の準備
 
-以下はリポジトリのルートから実行します。まずバックエンドのローカル環境ファイルを用意し、表の値を実際の tailnet ホスト名に合わせて設定します。`backend/.env.example` は編集しません。
+以下はリポジトリのルートから実行します。既存の `backend/.env` がある場合は上書きせず、そのファイルを保全して設定を確認します。存在しない場合だけ雛形から作成します。`backend/.env.example` は編集しません。
 
 ```sh
+if [ -e backend/.env ]; then
+  printf '%s\n' 'backend/.env already exists; preserve it and review its settings.' >&2
+  exit 1
+fi
 cp backend/.env.example backend/.env
 chmod 600 backend/.env
 ```
 
-`backend/.env` で少なくとも次を設定します。`orchid:seed-push-demo` は `APP_ENV=local` のときだけ動くため、ローカル確認では `APP_ENV=local` にします。この実機確認では Gemini を使わないため、`ORCHID_*_GEMINI_API_KEY` は設定しません。
+この手順では Docker の MySQL 8.4 を既定の DB とします。SQLite は購読が失効したときの処理が止まるため非推奨です。root パスワードをコマンドやシェル履歴へ書かず、ランダム生成した値を環境変数で Docker に渡します。公開ポートは空いている loopback のポートを Docker に割り当てさせます。
+
+```sh
+MYSQL_ROOT_PASSWORD="$(openssl rand -base64 32)"
+export MYSQL_ROOT_PASSWORD
+MYSQL_CONTAINER="p-gar-local-device-mysql-$(date +%s)"
+docker run --detach --name "$MYSQL_CONTAINER" \
+  --publish 127.0.0.1::3306 \
+  --env MYSQL_ROOT_PASSWORD \
+  --env MYSQL_DATABASE=p_gar_local_device \
+  mysql:8.4
+MYSQL_PORT="$(docker port "$MYSQL_CONTAINER" 3306/tcp | sed 's/.*://')"
+export MYSQL_PORT
+```
+
+次の処理で接続項目を `backend/.env` に設定します。パスワードは Python プロセスの環境変数から読み込み、画面に出しません。MySQL の起動を待ってからマイグレーションします。確認が終わったら `docker stop "$MYSQL_CONTAINER"` で停止します。
+
+```sh
+python3 - <<'PY'
+import os
+from pathlib import Path
+
+path = Path('backend/.env')
+lines = path.read_text().splitlines()
+values = {
+    'DB_CONNECTION': 'mysql',
+    'DB_HOST': '127.0.0.1',
+    'DB_PORT': os.environ['MYSQL_PORT'],
+    'DB_DATABASE': 'p_gar_local_device',
+    'DB_USERNAME': 'root',
+    'DB_PASSWORD': os.environ['MYSQL_ROOT_PASSWORD'],
+}
+for key, value in values.items():
+    matching = [i for i, line in enumerate(lines) if line.startswith(f'{key}=')]
+    if matching:
+        lines[matching[0]] = f'{key}={value}'
+        for index in reversed(matching[1:]):
+            del lines[index]
+    else:
+        lines.append(f'{key}={value}')
+path.write_text('\n'.join(lines) + '\n')
+PY
+```
+
+実機の HTTPS セッションには Secure cookie を使います。`backend/.env` に以下を設定します。`APP_URL` と `SANCTUM_STATEFUL_DOMAINS` は実際の tailnet ホストに置き換えます。
 
 ```dotenv
 APP_URL=https://<mac名>.<tailnet>.ts.net
 APP_ENV=local
 SANCTUM_STATEFUL_DOMAINS=<mac名>.<tailnet>.ts.net
 TRUSTED_PROXIES=127.0.0.1
+SESSION_SECURE_COOKIE=true
 ```
 
 VAPID キーを生成します。`WEB_PUSH_SUBJECT` は `mailto:` で始まる連絡先に置き換えてください。スクリプトは既に値のある Push 設定を上書きせず停止します。鍵の値をターミナルへ表示しません。
@@ -58,17 +107,14 @@ VAPID キーを生成します。`WEB_PUSH_SUBJECT` は `mailto:` で始まる�
 WEB_PUSH_SUBJECT=mailto:you@example.com scripts/local-device/generate-vapid.sh
 ```
 
-データベースは `backend/.env.example` に合わせた SQLite、または既存の Docker MySQL を使います。SQLite の場合は `backend/.env` の `DB_CONNECTION=sqlite` を維持し、Laravel が示す database ファイルを用意してからマイグレーションします。MySQL を使う場合は、ホストから到達できる DB 接続値を `backend/.env` に設定します。
-
 ```sh
 cd backend
-touch database/database.sqlite
 php artisan key:generate
 php artisan migrate
 cd ..
 ```
 
-`orchid:seed-push-demo` は `--email`、`--password`、`--hold-ai`、`--clean` を受け付けます。`--email` の既定値は `demo@example.test` です。新規アカウントを作る場合だけ `--password` を指定します。新規作成時に `--password` を省略すると乱数パスワードが一度だけ表示されるので、安全な場所に控えてください。既存アカウントのパスワードは変更されません。アカウントを用意して iPhone でログインするため、サーバー起動前に一度 seed します。
+`orchid:seed-push-demo` は `--email`、`--password`、`--hold-ai`、`--clean` を受け付けます。`--email` の既定値は `demo@example.test` です。`--password` はシェル履歴に残るため省略してください。新規作成時に省略すると乱数パスワードが一度だけ表示されるので、安全な場所に控えてください。既存アカウントのパスワードは変更されません。`--hold-ai` は seed 直後に AI なしで予報窓が1つ出ることを確かめるための指定です。dispatch が AI を使わないようにする条件は API キー未設定です。
 
 ```sh
 cd backend
@@ -80,7 +126,7 @@ cd ..
 
 ## ビルドと起動
 
-API クライアントの変更が取り込まれたことを確認し、空の `VITE_API_BASE_URL` でフロントエンドをビルドします。
+空の `VITE_API_BASE_URL` でフロントエンドをビルドします。`frontend/.env.example` を `.env` にコピーした場合も既定値は空なので、API と Sanctum の相対 URL が同一オリジンへ向きます。
 
 ```sh
 cd frontend
@@ -88,19 +134,19 @@ VITE_API_BASE_URL= npm run build
 cd ..
 ```
 
-次に補助スクリプトで API、キューワーカー、build 済みフロントエンドを起動します。scheduler は既定では起動しません。API とフロントエンドはデフォルトで loopback のみで待ち受けます。
+次に補助スクリプトで API、キューワーカー、build 済みフロントエンドを起動します。起動前にポート 8000 と 4173 が空いていることを確認し、API は 8000 に固定します。使用中のポートがあれば起動せず停止してください。scheduler は既定では起動しません。
 
 ```sh
 scripts/local-device/start.sh start
 ```
 
-Tailscale Serve 側で前述のパスを設定したら、Safari で `https://<mac名>.<tailnet>.ts.net` を開きます。補助スクリプトは `/up` と public-key API の経路を確認します。
+Tailscale Serve 側で前述のパスを設定したら、Safari で `https://<mac名>.<tailnet>.ts.net` を開きます。補助スクリプトは API 側の `/api/auth/me` が未認証で 401 を返すことと、public-key が未認証で 401 を返すことを確認します。public-key が未認証で 200 を返した場合は認証が効いていないため FAIL です。
 
 ```sh
 scripts/local-device/check.sh https://<mac名>.<tailnet>.ts.net
 ```
 
-`/api/orchid/push/public-key` はログインが必要です。資格情報を渡さない場合は、`/up` の 200 と public-key API の 401（認証付き経路に到達したこと）を確認します。デモアカウントで API の 200 まで確かめる場合は、パスワードを画面や curl の引数に出さずに入力してから実行します。
+デモアカウントでログイン後の API 200 まで確かめる場合は、パスワードを画面や curl の引数に出さずに入力します。
 
 ```sh
 read -r -p 'Demo email: ' LOCAL_DEVICE_EMAIL
@@ -116,17 +162,18 @@ unset LOCAL_DEVICE_EMAIL LOCAL_DEVICE_PASSWORD
 1. iPhone の Safari で `https://<mac名>.<tailnet>.ts.net` を開きます。
 2. 共有メニューから「ホーム画面に追加」を選びます。
 3. Safari のタブを閉じ、ホーム画面のアイコンからアプリを開きます。
-4. アプリ内で Push を購読し、通知の許可を求められたら許可します。
-5. アプリが返した購読 ID を確認し、固定文の即時テストを送ります。
+4. デモアカウントでログインし、「通知設定」（`/settings/notifications`）を開いて「購読する」を選び、通知を許可します。
+5. 購読 ID はアプリに表示されず、ブラウザーの `localStorage` に保存されます。DB から最新の購読 ID だけを取得し、固定文の即時テストを送ります。endpoint と鍵は表示しません。
 
 ```sh
 cd backend
+php artisan tinker --execute='dump(DB::table("push_subscriptions")->orderByDesc("id")->value("id"));'
 php artisan orchid:test-push <購読ID>
 ```
 
 ### 段階1: デモ予報を使った即時確認
 
-誤ったデモ予報が実予報で上書きされないよう、この確認では `--with-scheduler` を付けません。iPhone の購読後、同じアカウントで seed し直し、その直後に手動 dispatch を1回実行します。すぐ通知を確認する場合は 07:00–21:59 JST に行ってください。夜間は `deliver_after` が翌朝 07:00 になることがあります。その場合は scheduler を起動せず、指定時刻以降に手動 dispatch を実行します。
+誤ったデモ予報が実予報で上書きされないよう、この確認では `--with-scheduler` を付けません。iPhone の購読後、同じアカウントで seed し直し、その直後に手動 dispatch を1回実行します。すぐ通知を確認する場合は 07:00〜21:59 JST に行ってください。22:00〜06:59 に seed した場合は、07:00 以降にもう一度 seed してから dispatch します。07:00 には予報が3時間を超えて古くなり `forecast_stale` で届かないためです。
 
 ```sh
 cd backend
@@ -159,4 +206,5 @@ scripts/local-device/start.sh start --with-scheduler
 
 1. デモデータを消す場合は、seed 時と同じメールアドレスを指定して `php artisan orchid:seed-push-demo --email=<通知先アカウント> --clean` を実行します。
 2. `scripts/local-device/start.sh stop` でローカルの API、worker、scheduler、preview を停止します。
-3. Tailscale Serve は利用したバージョンの `tailscale serve --help` に記載された停止方法で停止します。停止の正確な構文は本書の作成環境では確認できていません。
+3. MySQL コンテナは `docker stop "$MYSQL_CONTAINER"` で停止します。
+4. Tailscale Serve は利用したバージョンの `tailscale serve --help` に記載された停止方法で停止します。停止の正確な構文は本書の作成環境では確認できていません。
