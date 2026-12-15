@@ -21,8 +21,9 @@ remain valid. Never generate a new pair at application startup.
 
 The Compose `queue-worker` runs `php artisan queue:work database --sleep=3 --tries=100 --timeout=60`.
 The connection is `database`, matching
-`QUEUE_CONNECTION=database`; the worker timeout matches the push job's 60-second
-limit and the high tries limit leaves attempt decisions to the job. The
+`QUEUE_CONNECTION=database`; `SendPushNotification` sets its job timeout to 30
+seconds, which takes precedence over the worker's `--timeout=60`. The high tries
+limit leaves attempt decisions to the job. The
 `scheduler` runs `php artisan schedule:work`. Both use the PHP image and
 application mount, wait for MySQL health, and restart with `unless-stopped`.
 
