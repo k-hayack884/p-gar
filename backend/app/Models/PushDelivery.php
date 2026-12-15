@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PushDelivery extends Model
 {
+    use StoresUtcDates;
+
     protected $fillable = [
         'alert_window_id', 'push_subscription_id', 'status', 'attempts',
         'next_attempt_at', 'claimed_at', 'last_status_code', 'sent_at',

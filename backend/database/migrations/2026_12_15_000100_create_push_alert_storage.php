@@ -9,11 +9,11 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('push_subscriptions', function (Blueprint $table) {
-            $table->dateTime('deactivated_at')->nullable();
+            $table->dateTime('deactivated_at')->nullable()->comment('UTC');
             $table->enum('deactivation_reason', ['user', 'transferred', 'expired'])->nullable();
             $table->string('vapid_key_fingerprint', 64)->nullable();
-            $table->dateTime('last_success_at')->nullable();
-            $table->dateTime('last_failure_at')->nullable();
+            $table->dateTime('last_success_at')->nullable()->comment('UTC');
+            $table->dateTime('last_failure_at')->nullable()->comment('UTC');
             $table->unsignedSmallInteger('last_status_code')->nullable();
             $table->unsignedInteger('consecutive_failures')->default(0);
         });
@@ -34,6 +34,9 @@ return new class extends Migration
             $table->string('rule_version');
             $table->string('model_version')->nullable();
             $table->string('prompt_version')->nullable();
+            $table->json('evidence_refs')->nullable();
+            $table->json('reason_codes')->nullable();
+            $table->string('note', 255)->nullable();
             $table->timestamps();
 
             $table->index(['user_id', 'site_id', 'kind', 'window_end'], 'push_window_lookup');
@@ -46,10 +49,10 @@ return new class extends Migration
             $table->foreignId('push_subscription_id')->constrained()->cascadeOnDelete();
             $table->enum('status', ['pending', 'sending', 'sent', 'expired', 'failed', 'skipped'])->default('pending');
             $table->unsignedInteger('attempts')->default(0);
-            $table->dateTime('next_attempt_at')->nullable();
-            $table->dateTime('claimed_at')->nullable();
+            $table->dateTime('next_attempt_at')->nullable()->comment('UTC');
+            $table->dateTime('claimed_at')->nullable()->comment('UTC');
             $table->unsignedSmallInteger('last_status_code')->nullable();
-            $table->dateTime('sent_at')->nullable();
+            $table->dateTime('sent_at')->nullable()->comment('UTC');
             $table->timestamps();
             $table->unique(['alert_window_id', 'push_subscription_id'], 'push_delivery_window_subscription');
         });

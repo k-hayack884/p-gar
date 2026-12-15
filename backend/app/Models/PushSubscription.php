@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PushSubscription extends Model
 {
+    use StoresUtcDates;
+
     protected $fillable = [
         'user_id', 'endpoint', 'endpoint_hash', 'p256dh', 'auth', 'active',
         'deactivated_at', 'deactivation_reason', 'vapid_key_fingerprint',
