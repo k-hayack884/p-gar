@@ -238,8 +238,9 @@ class SendPushNotificationTest extends TestCase
 
         $first = DB::getQueryLog()[0]['query'];
         DB::disableQueryLog();
-        $this->assertStringStartsWith('update `push_deliveries` set `status` = ?', $first);
-        $this->assertStringContainsString('`status` = ?', $first);
+        $grammar = DB::connection()->getQueryGrammar();
+        $this->assertStringStartsWith('update '.$grammar->wrapTable('push_deliveries').' set '.$grammar->wrap('status').' = ?', $first);
+        $this->assertStringContainsString($grammar->wrap('status').' = ?', $first);
     }
 
     /** @return array<string, array{string, ?string}> */
@@ -478,6 +479,93 @@ class SendPushNotificationTest extends TestCase
         $this->assertNull($subscription->deactivated_at);
         $this->assertNull($subscription->deactivation_reason);
         $this->assertSame('failed', $this->delivery($ids['delivery'])->status);
+    }
+
+    public function test_a_subscription_deleted_during_the_send_ends_quietly(): void
+    {
+        $ids = $this->seedDelivery();
+        $this->useSender(new ScriptedPushSender(function () use ($ids): PushResult {
+            DB::table('push_subscriptions')->where('id', $ids['subscription'])->delete();
+
+            return PushResult::expired(410);
+        }));
+
+        $this->runJob($ids['delivery']);
+
+        $this->assertNull(DB::table('push_subscriptions')->where('id', $ids['subscription'])->first());
+    }
+
+    public function test_a_gone_endpoint_leaves_other_subscriptions_untouched(): void
+    {
+        $ids = $this->seedDelivery();
+        $other = $this->seedDelivery();
+        $otherBefore = $this->subscription($other['subscription']);
+        $this->resultSender(PushResult::expired(410));
+
+        $this->runJob($ids['delivery']);
+
+        $this->assertSame(0, $this->subscription($ids['subscription'])->active);
+        $this->assertEquals($otherBefore, $this->subscription($other['subscription']));
+        $this->assertSame('pending', $this->delivery($other['delivery'])->status);
+    }
+
+    public function test_the_gone_update_rereads_the_subscription_by_id_under_a_row_lock_inside_the_transaction(): void
+    {
+        $ids = $this->seedDelivery();
+        $this->resultSender(PushResult::expired(410));
+        $baseLevel = DB::transactionLevel();
+        $queries = [];
+        DB::listen(function ($query) use (&$queries): void {
+            if (str_contains($query->sql, 'push_subscriptions')) {
+                $queries[] = ['sql' => $query->sql, 'bindings' => $query->bindings, 'level' => DB::transactionLevel()];
+            }
+        });
+
+        $this->runJob($ids['delivery']);
+
+        $updateAt = null;
+        foreach ($queries as $i => $query) {
+            if (str_starts_with($query['sql'], 'update')) {
+                $updateAt = $i;
+            }
+        }
+        $this->assertNotNull($updateAt, 'The subscription was never updated.');
+        $this->assertGreaterThan(0, $updateAt);
+        $reread = $queries[$updateAt - 1];
+        $this->assertStringStartsWith('select', $reread['sql']);
+        $this->assertContains($ids['subscription'], $reread['bindings']);
+        // lockForUpdate を持たない文法（SQLite）では接尾辞が空になり、MySQL では ' for update' になる。
+        $plain = DB::table('push_subscriptions')->where('id', '=', 1)->limit(1);
+        $lockSuffix = substr($plain->clone()->lockForUpdate()->toSql(), strlen($plain->toSql()));
+        $this->assertTrue(str_ends_with($reread['sql'], $lockSuffix), 'The re-read must carry the lock clause: '.$reread['sql']);
+        $this->assertSame($baseLevel + 1, $reread['level']);
+        $this->assertSame($baseLevel + 1, $queries[$updateAt]['level']);
+    }
+
+    /** @return array<string, array{int}> */
+    public static function exceptionAttempts(): array
+    {
+        return ['first attempt' => [0], 'last attempt' => [4]];
+    }
+
+    #[DataProvider('exceptionAttempts')]
+    public function test_an_exception_from_the_sender_does_not_count_against_the_subscription(int $attempts): void
+    {
+        $ids = $this->seedDelivery(['attempts' => $attempts]);
+        $before = $this->subscription($ids['subscription']);
+        $this->useSender(new ScriptedPushSender(fn () => throw new RuntimeException('transport exploded')));
+        $lastAttempt = $attempts === SendPushNotification::MAX_ATTEMPTS - 1;
+
+        try {
+            $this->runWithQueueJob($ids['delivery'], $lastAttempt ? null : 60, expectFail: $lastAttempt);
+            $this->fail('The exception must reach the queue worker.');
+        } catch (RuntimeException $e) {
+            $this->assertSame('transport exploded', $e->getMessage());
+        }
+
+        $subscription = $this->subscription($ids['subscription']);
+        $this->assertSame(3, $subscription->consecutive_failures);
+        $this->assertEquals($before, $subscription);
     }
 
     public function test_a_temporary_failure_goes_back_to_pending_with_exponential_wait(): void
