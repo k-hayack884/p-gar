@@ -5,6 +5,7 @@ namespace Tests\Feature\Orchid;
 use App\Application\UseCases\Orchid\AlertEvaluator;
 use App\Domain\ValueObjects\UserId;
 use App\Infrastructure\Clients\GeminiAlertDecisionClient;
+use App\Infrastructure\Models\Plant;
 use App\Infrastructure\Models\Site;
 use App\Infrastructure\Models\User;
 use Carbon\CarbonImmutable;
@@ -82,6 +83,55 @@ final class SeedPushDemoCommandTest extends TestCase
         $this->assertDatabaseCount('zones', 0);
         $this->assertDatabaseCount('plants', 0);
         $this->assertDatabaseCount('site_weather_forecasts', 0);
+    }
+
+    public function test_care_proposals_are_available_after_seeding(): void
+    {
+        $this->app->instance('env', 'local');
+        $this->travelTo(CarbonImmutable::parse('2026-12-15 12:00:00', 'Asia/Tokyo'));
+
+        $this->artisan('orchid:seed-push-demo', ['--password' => 'local-test-password'])->assertSuccessful();
+
+        $user = User::query()->where('email', 'demo@example.test')->firstOrFail();
+        $plant = Plant::query()->where('user_id', $user->id)->sole();
+        $this->actingAs($user)->getJson('/api/orchid/care-proposals')
+            ->assertOk()
+            ->assertJsonCount(1, 'items')
+            ->assertJsonPath('items.0.plant.id', $plant->id)
+            ->assertJsonStructure(['items' => [['proposals' => ['watering', 'fertilizing', 'repotting', 'movement']]]]);
+    }
+
+    public function test_reseeding_replaces_legacy_forecast_and_preserves_password(): void
+    {
+        $this->app->instance('env', 'local');
+        $this->travelTo(CarbonImmutable::parse('2026-12-15 12:00:00', 'Asia/Tokyo'));
+        $this->artisan('orchid:seed-push-demo', ['--password' => 'local-test-password'])->assertSuccessful();
+
+        $user = User::query()->where('email', 'demo@example.test')->firstOrFail();
+        $site = Site::query()->where('user_id', $user->id)->sole();
+        $plant = Plant::query()->where('user_id', $user->id)->sole();
+        $forecast = DB::table('site_weather_forecasts')->where('site_id', $site->getKey());
+        $legacyHours = array_map(
+            static fn (array $hour): array => ['time' => $hour['time'], 'temperature_2m' => $hour['temperature_2m']],
+            json_decode($forecast->value('hourly'), true, flags: JSON_THROW_ON_ERROR),
+        );
+        $forecast->update(['hourly' => json_encode($legacyHours, JSON_THROW_ON_ERROR)]);
+
+        $this->artisan('orchid:seed-push-demo', ['--email' => $user->email, '--password' => 'replacement'])->assertSuccessful();
+
+        $this->assertSame($user->password, $user->fresh()->password);
+        $this->assertDatabaseCount('site_weather_forecasts', 1);
+        $this->actingAs($user)->getJson('/api/orchid/care-proposals')
+            ->assertOk()
+            ->assertJsonCount(1, 'items')
+            ->assertJsonPath('items.0.plant.id', $plant->id);
+
+        $hours = json_decode($forecast->value('hourly'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertCount(30, $hours);
+        foreach ($hours as $hour) {
+            $this->assertEqualsCanonicalizing(['time', 'temperature_2m', 'precipitation', 'relative_humidity_2m', 'wind_gusts_10m'], array_keys($hour));
+            $this->assertSame(0, $hour['precipitation']);
+        }
     }
 
     public function test_rejects_an_explicit_empty_password(): void

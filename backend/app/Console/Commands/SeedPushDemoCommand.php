@@ -78,6 +78,9 @@ final class SeedPushDemoCommand extends Command
                 $hourly[] = [
                     'time' => $now->startOfHour()->addHours($offset)->format('Y-m-d\TH:i'),
                     'temperature_2m' => $offset >= 15 && $offset <= 18 ? 5 : 21,
+                    'precipitation' => 0,
+                    'relative_humidity_2m' => 65,
+                    'wind_gusts_10m' => 12,
                 ];
             }
             DB::table('site_weather_forecasts')->updateOrInsert(['site_id' => $site->getKey()], [
