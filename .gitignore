@@ -4,3 +4,6 @@
 /backend/vendor/
 /frontend/node_modules/
 /frontend/dist/
+
+# 出典付きの栽培基準は別に保管するため追跡しない
+docs/orchid-cultivation-guidelines.md
