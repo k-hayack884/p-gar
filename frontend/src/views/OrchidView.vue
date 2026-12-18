@@ -34,6 +34,7 @@ onMounted(load)
 <template>
   <main class="mx-auto min-w-0 max-w-4xl p-4">
     <h1 class="text-2xl font-bold">洋蘭</h1>
+    <RouterLink class="my-4 inline-block underline" to="/">ホームへ戻る</RouterLink>
     <PushResetBanner />
     <p v-if="state === 'loading'" role="status">読み込み中…</p>
     <div v-else-if="state === 'error'" role="alert"><p>取得に失敗しました。</p><button class="rounded border px-4 py-2" @click="retryLoad">再試行</button></div>
